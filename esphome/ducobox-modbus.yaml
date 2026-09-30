@@ -73,7 +73,9 @@ esp32:
 
 # Dit activeert het automatische knipperen bij storingen
 status_led:
-  pin: GPIO2  # GPIO2 is de ingebouwde blauwe LED op de esp32dev
+  pin: 
+    number: GPIO2  # GPIO2 is de ingebouwde blauwe LED op de esp32dev
+    ignore_strapping_warning: true
       
 # Verbind met uw Wi-Fi netwerk
 wifi:
@@ -132,7 +134,9 @@ api:
 # Allow Over-The-Air updates
 ota:
 - platform: esphome
-  password: !secret duco_modbus_ota_pass
+  encryption:
+    key: !secret adlar_modbus_encryption_key
+#  password: !secret duco_modbus_ota_pass
 
 time:
   - platform: homeassistant
