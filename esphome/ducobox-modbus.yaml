@@ -408,7 +408,7 @@ number:
     mode: box
     unit_of_measurement: "%"
     disabled_by_default: false
-    force_new_range: true # was true 
+    reuse_previous_range: false  
 
     write_lambda: |-
       ESP_LOGI("main", "Schrijf setpoint %d%% naar Modbus.", (int)x);
