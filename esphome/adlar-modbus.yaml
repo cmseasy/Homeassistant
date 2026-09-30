@@ -296,6 +296,25 @@ number:
 # modbus gerelateerde nummbers
   - platform: modbus_controller
     modbus_controller_id: modbus_adlar_statisch
+    name: "P22 Buitentemperatuur inschakelen CV"
+    register_type: holding
+    address: 0x0116
+    device_class: temperature
+    value_type: S_WORD
+    min_value: -15
+    max_value: 40
+    step: 1
+    mode: box
+    unit_of_measurement: °C
+    disabled_by_default: true
+    entity_category: "config"
+    #skip_updates: 5
+    web_server:
+      sorting_group_id: sorting_group_configuration_setup
+      sorting_weight: 106
+
+  - platform: modbus_controller
+    modbus_controller_id: modbus_adlar_statisch
     name: "Compensation value-Return water temperature"
     register_type: holding
     address: 0x0118
@@ -873,6 +892,24 @@ select:
     optionsmap: 
       "Inlet": 0
       "Outlet": 1
+    entity_category: "config"
+    force_new_range: true
+    #skip_updates: 5
+    web_server:
+      sorting_group_id: sorting_group_configuration_setup
+      sorting_weight: 118
+
+  - platform: modbus_controller
+    modbus_controller_id: modbus_adlar_statisch
+    optimistic: true
+    name: "P140 DHW warm tapwater (gasketel)"
+    icon: "mdi:form-select"
+    address: 0x018C
+    value_type: U_WORD
+    optionsmap: 
+      "Enabled": 0
+      "Disabled": 1
+      "Auxiliary Heat Source": 2
     entity_category: "config"
     force_new_range: true
     #skip_updates: 5
