@@ -135,7 +135,7 @@ api:
 ota:
 - platform: esphome
   encryption:
-    key: !secret adlar_modbus_encryption_key
+    key: !secret duco_modbus_encryption_key
 #  password: !secret duco_modbus_ota_pass
 
 time:
