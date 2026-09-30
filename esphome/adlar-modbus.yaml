@@ -105,6 +105,7 @@ web_server:
   port: 80
   version: 3
   local: true
+  ota: false
   include_internal: true
   sorting_groups:
     - id: sorting_group_configuration_setup
