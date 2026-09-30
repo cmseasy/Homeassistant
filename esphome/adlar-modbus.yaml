@@ -75,7 +75,9 @@ api:
 
 ota:
   - platform: esphome
-    password: !secret adlar_modbus_ota_pass
+    encryption:
+      key: !secret adlar_modbus_encryption_key
+#    password: !secret adlar_modbus_ota_pass
 
 wifi:
   ssid: !secret wifi_ssid
