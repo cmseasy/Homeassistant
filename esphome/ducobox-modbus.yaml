@@ -148,6 +148,7 @@ web_server:
   port: 80
   version: 3
   local: True
+  ota: false
   include_internal: True
   # auth:
   #   username: !secret web_server_username
