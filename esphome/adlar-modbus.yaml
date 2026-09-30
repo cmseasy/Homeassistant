@@ -26,7 +26,9 @@ esp32:
 
 # Dit activeert het automatische knipperen bij storingen
 status_led:
-  pin: GPIO2  # GPIO2 is de ingebouwde blauwe LED op de esp32dev
+  pin: 
+    number: GPIO2  # GPIO2 is de ingebouwde blauwe LED op de esp32dev
+    ignore_strapping_warning: true
   
 logger:
   level: INFO
