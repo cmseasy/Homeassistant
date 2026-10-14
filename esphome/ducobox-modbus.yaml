@@ -442,7 +442,7 @@ number:
     step: 1
     mode: box
     unit_of_measurement: "day"
-    disabled_by_default: false
+    disabled_by_default: true
     reuse_previous_range: false  
     web_server:
       sorting_group_id: sorting_group_configuration_setup
