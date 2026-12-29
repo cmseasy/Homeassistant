@@ -57,14 +57,28 @@ esphome:
           id(global_ws_client) = (void*) new MyWebsocketComponent();
           ((MyWebsocketComponent*)id(global_ws_client))->setup();
 
+# esp32:
+#   board: esp32dev
+#   framework:
+#     type: esp-idf
+#     advanced:
+#       minimum_chip_revision: "3.1"
+#       sram1_as_iram: true
+#       compiler_optimization: PERF
 esp32:
   board: esp32dev
   framework:
     type: esp-idf
+    sdkconfig_options:
+      CONFIG_ESP_TLS_USING_MBEDTLS: "y"
+      CONFIG_MBEDTLS_SSL_CLI_C: "y"
+      CONFIG_MBEDTLS_TLS_ENABLED: "y"
     advanced:
       minimum_chip_revision: "3.1"
       sram1_as_iram: true
       compiler_optimization: PERF
+
+
 
     # matterjs.server   
     components:

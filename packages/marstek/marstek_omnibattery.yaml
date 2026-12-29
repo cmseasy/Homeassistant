@@ -1,0 +1,391 @@
+template:
+  - sensor:
+      - name: "Marstek Venus 1 Celverschil"
+        unique_id: marstek_venus_1_celverschil
+        unit_of_measurement: "mV"
+        icon: mdi:delta
+        state_class: measurement
+        state: >
+          {% set cells = [
+            states('sensor.marstek_venus_1_cell_1_voltage') | float(0),
+            states('sensor.marstek_venus_1_cell_2_voltage') | float(0),
+            states('sensor.marstek_venus_1_cell_3_voltage') | float(0),
+            states('sensor.marstek_venus_1_cell_4_voltage') | float(0),
+            states('sensor.marstek_venus_1_cell_5_voltage') | float(0),
+            states('sensor.marstek_venus_1_cell_6_voltage') | float(0),
+            states('sensor.marstek_venus_1_cell_7_voltage') | float(0),
+            states('sensor.marstek_venus_1_cell_8_voltage') | float(0),
+            states('sensor.marstek_venus_1_cell_9_voltage') | float(0),
+            states('sensor.marstek_venus_1_cell_10_voltage') | float(0),
+            states('sensor.marstek_venus_1_cell_11_voltage') | float(0),
+            states('sensor.marstek_venus_1_cell_12_voltage') | float(0),
+            states('sensor.marstek_venus_1_cell_13_voltage') | float(0),
+            states('sensor.marstek_venus_1_cell_14_voltage') | float(0),
+            states('sensor.marstek_venus_1_cell_15_voltage') | float(0),
+            states('sensor.marstek_venus_1_cell_16_voltage') | float(0)
+          ] %}
+          {% set valid_cells = cells | reject('eq', 0) | list %}
+          {% if valid_cells | count == 16 %}
+            {{ ((valid_cells | max - valid_cells | min) * 1000) | round(0) }}
+          {% else %}
+            unavailable
+          {% endif %}
+
+  - sensor:
+      - name: "Basisprijs vandaag"
+        unique_id: basisprijs_vandaag
+        unit_of_measurement: "€/kWh"
+        state: >
+          {% set raw = state_attr('sensor.nordpool_kwh_nl_eur_4_095_021', 'raw_today') or [] %}
+          {% set vals = raw | map(attribute='value') | map('float', 0) | list %}
+          {{ ((vals | sum / vals | count) | round(4)) if vals else 'unavailable' }}
+
+      - name: "Break-even laadprijs"
+        unique_id: break_even_laadprijs
+        unit_of_measurement: "€/kWh"
+        state: >
+          {% set base = states('sensor.basisprijs_vandaag') | float(0) %}
+          {% set rendement = states('number.omnibattery_round_trip_efficiency') | float(0) %}
+          {% set slijtage = states('number.omnibattery_min_arbitrage_margin') | float(0) %}
+          {{ (base * rendement - slijtage) | round(4) }}
+
+
+
+  - sensor:
+      - name: "Marstek Venus 1 Laadbeperking Delta"
+        unique_id: marstek_venus_1_laadbeperking_delta
+        unit_of_measurement: "W"
+        device_class: power
+        state_class: measurement
+        icon: mdi:battery-arrow-up-outline
+        state: >
+          {% set max_w = states('number.marstek_venus_1_max_charge_power') | float(0) %}
+          {% set actueel_w = states('sensor.omnibattery_system_charge_power') | float(0) %}
+          {% if actueel_w > 50 %}
+            {{ [0, (max_w - actueel_w)] | max | round(0) }}
+          {% else %}
+            0
+          {% endif %}
+        availability: >
+          {{ is_number(states('number.marstek_venus_1_max_charge_power')) and
+            is_number(states('sensor.omnibattery_system_charge_power')) }}
+
+# helper voor automation:  Marstek Venus 1 - Vorstbeveiliging via Back-up & Min SoC Floor
+# 3600sec is 60min
+  - binary_sensor:
+      - name: "Marstek Laad- of Voorverwarmvenster"
+        unique_id: marstek_laad_of_voorverwarmvenster
+        icon: mdi:clock-start
+        state: >
+          {% set nu_ts = as_timestamp(now()) %}
+          {% set actief_laden = states('sensor.omnibattery_system_charge_power') | float(0) > 50 %}
+          {% set targets = state_attr('binary_sensor.omnibattery_predictive_charging_active', 'slot_energy_targets_kwh') %}
+          {% set ns = namespace(voorverwarmen=false) %}
+          
+          {% if targets is mapping and targets | length > 0 %}
+            {% for slot, kwh in targets.items() %}
+              {% if kwh | float(0) > 0 and '/' in (slot | string) %}
+                {% set start_str = (slot | string).split('/')[0] %}
+                {% set start_ts = as_timestamp(start_str, default=0) %}
+                {% if start_ts > 0 %}
+                  {% if (start_ts - 3600) <= nu_ts <= (start_ts + 300) %}
+                    {% set ns.voorverwarmen = true %}
+                  {% endif %}
+                {% endif %}
+              {% endif %}
+            {% endfor %}
+          {% endif %}
+          
+          {{ actief_laden or ns.voorverwarmen }}
+
+
+
+
+
+
+  # ---  Omnibattery Netverbruikssensor per 2 seconden ---- 
+  - trigger:
+      - trigger: time_pattern
+        seconds: "/2"
+      - trigger: homeassistant
+        event: start
+    sensor:
+      - name: "Huidig netto vermogensverbruik woning"
+        unique_id: huidig_netto_vermogensverbruik_woning
+        device_class: power
+        state_class: measurement
+        unit_of_measurement: "W"
+        icon: mdi:home-lightning-bolt-outline
+        state: >
+          {# 1. LEES DE BRONNEN UIT #}
+          {% set e1 = states.sensor.envoy_vermogen_rest_p1 %}
+          {% set e2 = states.sensor.envoy_122025007960_net_power_consumption %}
+
+          {% set age1 = (now() - e1.last_updated).total_seconds() if e1 is defined and e1 is not none else 999 %}
+          {% set age2 = (now() - e2.last_updated).total_seconds() if e2 is defined and e2 is not none else 999 %}
+
+          {% set s1_ok = e1 is defined and e1 is not none and age1 < 10 and is_number(e1.state) %}
+          {% set s2_ok = e2 is defined and e2 is not none and age2 < 10 and is_number(e2.state) %}
+
+          {# 2. BEPAAL DE RUWE ENPHASE WAARDE OP BASIS VAN JE PRIORITEIT #}
+          {% if s1_ok %}
+            {% set ruwe_enphase = e1.state | float %}
+          {% elif s2_ok %}
+            {% set ruwe_enphase = e2.state | float %}
+          {% else %}
+            {% set ruwe_enphase = none %}
+          {% endif %}
+
+          {# 3. BEREKEN DE P1 METER FALLBACK #}
+          {% set p1_verbruik = states('sensor.smartmeter_stroomverbruik') | float(0) %}
+          {% set p1_productie = states('sensor.smartmeter_stroomproductie') | float(0) %}
+          {% set p1_netto = p1_verbruik - p1_productie %}
+
+          {# 4. DIGITALE DEMPING (LOW-PASS FILTER) TOEPASSEN #}
+          {% if ruwe_enphase is not none %}
+            {# Lees de vorige staat van deze sensor zelf uit, gebruik P1 als veilige startwaarde #}
+            {% set vorige_staat = states('sensor.huidig_netto_vermogensverbruik_woning') | float(p1_netto) %}
+            
+            {# Alfa (0.4) bepaalt de demping. Lager is rustiger, hoger is sneller reagerend #}
+            {% set alfa = 0.4 %}
+            {% set berekend_vermogen = (alfa * ruwe_enphase) + ((1.0 - alfa) * vorige_staat) %}
+            
+            {{ berekend_vermogen | round(0) | int }}
+          {% else %}
+            {{ p1_netto | round(0) | int }}
+          {% endif %}
+        attributes:
+          actieve_bron: >
+            {% set e1 = states.sensor.envoy_vermogen_rest_p1 %}
+            {% set e2 = states.sensor.envoy_122025007960_net_power_consumption %}
+
+            {% set age1 = (now() - e1.last_updated).total_seconds() if e1 is defined and e1 is not none else 999 %}
+            {% set age2 = (now() - e2.last_updated).total_seconds() if e2 is defined and e2 is not none else 999 %}
+
+            {% set s1_ok = e1 is defined and e1 is not none and age1 < 10 and is_number(e1.state) %}
+            {% set s2_ok = e2 is defined and e2 is not none and age2 < 10 and is_number(e2.state) %}
+
+            {% if s1_ok %}
+              Enphase CT (REST)
+            {% elif s2_ok %}
+              Enphase CT (HACS)
+            {% else %}
+              P1 Meter (Enphase offline)
+            {% endif %}
+
+# --- Omnibattery keuze netverbruikssensor ---
+  - sensor:
+      - name: "Meest Actieve Bron Afgelopen 24u"
+        state: >
+          {{ state_attr('sensor.huidig_netto_vermogensverbruik_woning', 'actieve_bron') }}
+        attributes:
+          historische_opmerking: "Houdt de actieve bron bij voor statistieken"
+
+# --- Omnibattery zonne energie verwachting ---
+  - sensor:
+      - name: "Geschatte energieproductie - resterend vandaag (totaal)"
+        unique_id: thuis_energy_production_today_remaining
+        unit_of_measurement: "kWh"
+        device_class: energy
+        state_class: total # 'total' is correct omdat we het handmatig opbouwen en het conflict zo omzeilen
+        state: >
+          {% set s1 = states('sensor.thuis_energy_production_today_remaining_1') | float(0) %}
+          {% set s2 = states('sensor.thuis_energy_production_today_remaining_2') | float(0) %}
+          {% set s3 = states('sensor.thuis_energy_production_today_remaining_3') | float(0) %}
+          {% set s4 = states('sensor.thuis_energy_production_today_remaining_4') | float(0) %}
+          {{ (s1 + s2 + s3 + s4) | round(2) }}
+
+  - sensor:
+      - name: "thuis_energy_production_today"
+        unique_id: thuis_energy_production_today
+        unit_of_measurement: "kWh"
+        device_class: energy
+        state_class: total
+        state: >-
+          {% set s1 = states('sensor.thuis_energy_production_today_1') | float(0) %}
+          {% set s2 = states('sensor.thuis_energy_production_today_2') | float(0) %}
+          {% set s3 = states('sensor.thuis_energy_production_today_3') | float(0) %}
+          {% set s4 = states('sensor.thuis_energy_production_today_4') | float(0) %}
+          {{ (s1 + s2 + s3 + s4) | round(2) }}
+        attributes:
+          wh_period_15m: >-
+            {% set attr1 = state_attr('sensor.thuis_energy_production_today_1', 'wh_period_15m') %}
+            {% set attr2 = state_attr('sensor.thuis_energy_production_today_2', 'wh_period_15m') %}
+            {% set attr3 = state_attr('sensor.thuis_energy_production_today_3', 'wh_period_15m') %}
+            {% set attr4 = state_attr('sensor.thuis_energy_production_today_4', 'wh_period_15m') %}
+            
+            {% if attr1 is mapping %}
+              {% set ns = namespace(res={}) %}
+              {% for timestamp, val1 in attr1.items() %}
+                {% set v1 = val1 | float(0) %}
+                {% set v2 = attr2[timestamp] | float(0) if attr2 is mapping and timestamp in attr2 else 0 %}
+                {% set v3 = attr3[timestamp] | float(0) if attr3 is mapping and timestamp in attr3 else 0 %}
+                {% set v4 = attr4[timestamp] | float(0) if attr4 is mapping and timestamp in attr4 else 0 %}
+                {% set total = (v1 + v2 + v3 + v4) | round(2) %}
+                {% set ns.res = dict(ns.res, **{timestamp: total}) %}
+              {% endfor %}
+              {{ ns.res }}
+            {% else %}
+              {{ {} }}
+            {% endif %}
+          watts: >-
+            {% set attr1 = state_attr('sensor.thuis_energy_production_today_1', 'watts') %}
+            {% set attr2 = state_attr('sensor.thuis_energy_production_today_2', 'watts') %}
+            {% set attr3 = state_attr('sensor.thuis_energy_production_today_3', 'watts') %}
+            {% set attr4 = state_attr('sensor.thuis_energy_production_today_4', 'watts') %}
+            
+            {% if attr1 is mapping %}
+              {% set ns = namespace(res={}) %}
+              {% for timestamp, val1 in attr1.items() %}
+                {% set v1 = val1 | float(0) %}
+                {% set v2 = attr2[timestamp] | float(0) if attr2 is mapping and timestamp in attr2 else 0 %}
+                {% set v3 = attr3[timestamp] | float(0) if attr3 is mapping and timestamp in attr3 else 0 %}
+                {% set v4 = attr4[timestamp] | float(0) if attr4 is mapping and timestamp in attr4 else 0 %}
+                {% set total = (v1 + v2 + v3 + v4) | round(2) %}
+                {% set ns.res = dict(ns.res, **{timestamp: total}) %}
+              {% endfor %}
+              {{ ns.res }}
+            {% else %}
+              {{ {} }}
+            {% endif %}
+
+
+# --- Omnibattery zonne energie verwachting ---
+  - sensor:
+      - name: "thuis_energy_production_tomorrow"
+        unique_id: thuis_energy_production_tomorrow
+        unit_of_measurement: "kWh"
+        device_class: energy
+        state_class: total
+        state: >-
+          {% set s1 = states('sensor.thuis_energy_production_tomorrow_1') | float(0) %}
+          {% set s2 = states('sensor.thuis_energy_production_tomorrow_2') | float(0) %}
+          {% set s3 = states('sensor.thuis_energy_production_tomorrow_3') | float(0) %}
+          {% set s4 = states('sensor.thuis_energy_production_tomorrow_4') | float(0) %}
+          {{ (s1 + s2 + s3 + s4) | round(2) }}
+        attributes:
+          wh_period_15m: >-
+            {% set attr1 = state_attr('sensor.thuis_energy_production_tomorrow_1', 'wh_period_15m') %}
+            {% set attr2 = state_attr('sensor.thuis_energy_production_tomorrow_2', 'wh_period_15m') %}
+            {% set attr3 = state_attr('sensor.thuis_energy_production_tomorrow_3', 'wh_period_15m') %}
+            {% set attr4 = state_attr('sensor.thuis_energy_production_tomorrow_4', 'wh_period_15m') %}
+            
+            {% if attr1 is mapping %}
+              {% set ns = namespace(res={}) %}
+              {% for timestamp, val1 in attr1.items() %}
+                {% set v1 = val1 | float(0) %}
+                {% set v2 = attr2[timestamp] | float(0) if attr2 is mapping and timestamp in attr2 else 0 %}
+                {% set v3 = attr3[timestamp] | float(0) if attr3 is mapping and timestamp in attr3 else 0 %}
+                {% set v4 = attr4[timestamp] | float(0) if attr4 is mapping and timestamp in attr4 else 0 %}
+                {% set total = (v1 + v2 + v3 + v4) | round(2) %}
+                {% set ns.res = dict(ns.res, **{timestamp: total}) %}
+              {% endfor %}
+              {{ ns.res }}
+            {% else %}
+              {{ {} }}
+            {% endif %}
+          watts: >-
+            {% set attr1 = state_attr('sensor.thuis_energy_production_tomorrow_1', 'watts') %}
+            {% set attr2 = state_attr('sensor.thuis_energy_production_tomorrow_2', 'watts') %}
+            {% set attr3 = state_attr('sensor.thuis_energy_production_tomorrow_3', 'watts') %}
+            {% set attr4 = state_attr('sensor.thuis_energy_production_tomorrow_4', 'watts') %}
+            
+            {% if attr1 is mapping %}
+              {% set ns = namespace(res={}) %}
+              {% for timestamp, val1 in attr1.items() %}
+                {% set v1 = val1 | float(0) %}
+                {% set v2 = attr2[timestamp] | float(0) if attr2 is mapping and timestamp in attr2 else 0 %}
+                {% set v3 = attr3[timestamp] | float(0) if attr3 is mapping and timestamp in attr3 else 0 %}
+                {% set v4 = attr4[timestamp] | float(0) if attr4 is mapping and timestamp in attr4 else 0 %}
+                {% set total = (v1 + v2 + v3 + v4) | round(2) %}
+                {% set ns.res = dict(ns.res, **{timestamp: total}) %}
+              {% endfor %}
+              {{ ns.res }}
+            {% else %}
+              {{ {} }}
+            {% endif %}
+
+
+
+
+
+
+
+
+
+
+  - sensor:
+      # Negatieve waarde op de bronsensor = Accu is aan het laden (omgezet naar positief)
+      - name: "Accu Laden"
+        unique_id: accu_laden_power
+        unit_of_measurement: "W"
+        device_class: power
+        state_class: measurement
+        state: >
+          {% set power = states('sensor.marstek_venus_1_ac_power') | float(0) %}
+          {{ power | abs if power < 0 else 0 }}
+
+      # Positieve waarde op de bronsensor = Accu is aan het ontladen
+      - name: "Accu Ontladen"
+        unique_id: accu_ontladen_power
+        unit_of_measurement: "W"
+        device_class: power
+        state_class: measurement
+        state: >
+          {% set power = states('sensor.marstek_venus_1_ac_power') | float(0) %}
+          {{ power if power > 0 else 0 }}
+
+# sensor tbv Solcast Solar Enhanced
+  - trigger:
+      - platform: state
+        entity_id: sensor.solcast_pv_forecast_resterende_voorspelling_vandaag
+      - platform: state
+        entity_id: sensor.solcast_solar_enhanced_voorspelling_vandaag
+      - platform: time_pattern
+        minutes: "/5"
+    sensor:
+      - name: "Solcast Enhanced Resterende Voorspelling Vandaag"
+        unique_id: "solcast_enhanced_remaining_forecast_today"
+        state_class: "total"
+        device_class: energy
+        unit_of_measurement: "kWh"
+        icon: mdi:solar-power
+        state: >-
+          {% set orig_resterend = states('sensor.solcast_pv_forecast_resterende_voorspelling_vandaag') | float(-1) %}
+          {% set orig_totaal = states('sensor.solcast_pv_forecast_voorspelling_vandaag') | float(-1) %}
+          {% set enhanced_totaal = states('sensor.solcast_solar_enhanced_voorspelling_vandaag') | float(-1) %}
+
+          {# Controleer of alle sensoren geldige getallen geven #}
+          {% if orig_resterend >= 0 and orig_totaal > 0 and enhanced_totaal >= 0 %}
+            {# Bereken welk percentage van de dag er volgens de originele sensor nog over is #}
+            {% set resterend_factor = orig_resterend / orig_totaal %}
+            {# Pas dit percentage toe op het totale dagtotaal van de Enhanced sensor #}
+            {{ (enhanced_totaal * resterend_factor) | round(3) }}
+          {% else %}
+            {# Fallback naar de originele resterende sensor als de Enhanced sensor faalt #}
+            {{ orig_resterend | round(4, default=0) }}
+          {% endif %}
+        availability: >-
+          {{ states('sensor.solcast_solar_enhanced_voorspelling_vandaag') not in ['unknown', 'unavailable'] }}
+
+# sensor tbv Solcast Solar Enhanced
+sensor:
+  - platform: statistics
+    name: "Mean Lineair MarsTek Venus 1 AC Power"
+    unique_id: "marstek_venus_1_ac_power_linear_mean"
+    entity_id: sensor.marstek_venus_1_ac_power
+    state_characteristic: average_linear
+    max_age:
+      minutes: 30  # Pas dit aan naar de gewensten tijdsduur (bijv. hours: 24 of minutes: 30)
+    sampling_size: 2000  # Zorg dat de buffer groot genoeg is voor alle metingen binnen die tijd
+    precision: 0  # Het aantal decimalen achter de komma
+
+
+# helper voor automation:  Marstek Venus 1 - Vorstbeveiliging via Back-up & Min SoC Floor
+input_boolean:
+  marstek_vorstbeveiliging_actief:
+    name: Marstek Vorstbeveiliging Actief
+    icon: mdi:snowflake-thermometer
+
+
+

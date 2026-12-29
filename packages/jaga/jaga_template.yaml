@@ -1,44 +1,669 @@
-fan: # Shelly's of qubino's
-  - platform: group
-    name: "Jaga DBH Ventilatoren"
-    entities:
-      - fan.jaga_pui
-      # - fan.jaga_bijkeuken
-      # - fan.jaga_voor_groot
-      # - fan.jaga_voor_klein
+input_select:
+  jaga_fan_modus:
+    name: "Jaga Ventilator Bedieningsmodus"
+    options:
+      - "Hand"
+      - "Uit"
+      - "Automatisch"
+    icon: mdi:cog
 
+# # simuleert de DBH knoppen op de radiator, hardware maximaal zetten, stand 3 
+#   jaga_fan_dbh_stand:
+#     name: "Jaga Ventilator DBH stand"
+#     options:
+#       - "1 Fluisterstil"
+#       - "2 Comfort"
+#       - "3 Boost"
+#     icon: mdi:cog
+
+#template:
+#   - number:
+#       - name: "Jaga Fan Maximaal Percentage"
+#         state: >
+#           {% set stand = states('input_select.jaga_fan_dbh_stand') %}
+#           {% if stand == '1 Fluisterstil' %} 45
+#           {% elif stand == '2 Comfort' %} 75
+#           {% elif stand == '3 Boost' %} 100
+#           {% else %} 0
+#           {% endif %}
+#         step: 5
+#         min: 0
+#         max: 99
+#         set_value: [] # Leeg laten als het puur een 'read-only' weergave is
 
 template:
-  
-#   - sensor:
-#       - name: "Jaga pui fanspeed"
-#         unique_id: jaga_pui_fanspeed
-#         unit_of_measurement: "%"
-#         state_class: measurement
-#         icon: mdi:brightness-6
-# #        availability: >
-# #          {{ is_state('fan.jaga_pui', 'on') }}
-#         state: >
-#           {% if is_state('fan.jaga_pui', 'on') %}
-#             {% set bri = state_attr('fan.jaga_pui', 'percentage') | int(0) %}
-#             {{ bri }}
-#           {% else %}
-#             0
-#           {% endif %}
-# #            # {{ ((bri / 255) * 100) | round(0) }}
-
-  - sensor: 
-      - name: "Jaga DBH fanspeed"
-        unique_id: jaga_dbh_fanspeed
-        unit_of_measurement: "%"
-        state_class: measurement
-        icon: mdi:brightness-6
-        # Tip: Haal de hashtag weg als je wilt dat de sensor 'unavailable' wordt als de groep uit staat
-        # availability: >
-        #   {{ is_state('fan.jaga_dbh_ventilatoren', 'on') }}
-        state: >
-          {% if is_state('fan.jaga_dbh_ventilatoren', 'on') %}
-            {{ state_attr('fan.jaga_dbh_ventilatoren', 'percentage') | int(0) }}
+  - fan:
+      # =========================================================
+      # 1. INDIVIDUELE FANS (Preset bepaalt ALLEEN het maximum)
+      # =========================================================
+      
+      # --- JAGA BIJKEUKEN ---
+      - name: "Jaga bijkeuken"
+        unique_id: "jaga_bijkeuken"
+        optimistic: true # Dwingt het dashboard om de gekozen preset direct vast te houden
+        #state: "{{ states('light.jaga_bijkeuken') }}"
+        state: "{{ is_state('light.jaga_bijkeuken', 'on') }}"
+        speed_count: 20
+        percentage: >
+          {% if is_state('light.jaga_bijkeuken', 'on') %}
+            {% set raw_pct = (state_attr('light.jaga_bijkeuken', 'brightness') | int(0) / 255 * 100) | int(0) %}
+            {{ ((raw_pct / 5) | round(0)) * 5 }}
           {% else %}
             0
           {% endif %}
+        preset_modes: ["silent", "normal", "boost"]
+        turn_on:
+          - if:
+              - condition: not
+                conditions:
+                  - condition: state
+                    entity_id: input_select.jaga_fan_modus
+                    state: "Uit"
+            then:
+              - action: light.turn_on
+                target:
+                  entity_id: light.jaga_bijkeuken
+            else:
+              - action: light.turn_off
+                target:
+                  entity_id: light.jaga_bijkeuken
+        turn_off:
+          - action: light.turn_off
+            target:
+              entity_id: light.jaga_bijkeuken
+        set_percentage:
+          - if:
+              - condition: not
+                conditions:
+                  - condition: state
+                    entity_id: input_select.jaga_fan_modus
+                    state: "Uit"
+            then:
+              - action: light.turn_on
+                target:
+                  entity_id: light.jaga_bijkeuken
+                data:
+                  brightness_pct: >
+                    {% set gekozen_pct = percentage | int(0) %}
+                    {% set actieve_preset = state_attr('fan.jaga_bijkeuken', 'preset_mode') %}
+                    {% if actieve_preset == 'silent' %} {% set max_pct = 45 %}
+                    {% elif actieve_preset == 'normal' %} {% set max_pct = 75 %}
+                    {% else %} {% set max_pct = 100 %} {% endif %}
+                    {% if gekozen_pct > max_pct %} {{ max_pct }} {% else %} {{ gekozen_pct }} {% endif %}
+            else:
+              - action: light.turn_off
+                target:
+                  entity_id: light.jaga_bijkeuken
+        set_preset_mode:
+          - if:
+              - condition: not
+                conditions:
+                  - condition: state
+                    entity_id: input_select.jaga_fan_modus
+                    state: "Uit"
+            then:
+              - action: light.turn_on
+                target:
+                  entity_id: light.jaga_bijkeuken
+                data:
+                  brightness_pct: >
+                    {% set huidige_snelheid = state_attr('fan.jaga_bijkeuken', 'percentage') | int(0) %}
+                    {% if preset_mode == 'silent' %} {% set max_pct = 45 %}
+                    {% elif preset_mode == 'normal' %} {% set max_pct = 75 %}
+                    {% else %} {% set max_pct = 100 %} {% endif %}
+                    {% if huidige_snelheid == 0 or states('light.jaga_bijkeuken') == 'off' %} 0
+                    {% elif huidige_snelheid > max_pct %} {{ max_pct }}
+                    {% else %} {{ huidige_snelheid }} {% endif %}
+            else:
+              - action: light.turn_off
+                target:
+                  entity_id: light.jaga_bijkeuken
+        attributes:
+          modus: "{{ states('input_select.jaga_fan_modus') }}"
+
+      # --- JAGA PUI ---
+      - name: "Jaga Pui"
+        unique_id: "jaga_pui"
+        optimistic: true
+        #state: "{{ states('light.woonkamer_jaga_pui') }}"
+        state: "{{ is_state('light.woonkamer_jaga_pui', 'on') }}"
+        speed_count: 20
+        percentage: >
+          {% if is_state('light.woonkamer_jaga_pui', 'on') %}
+            {% set raw_pct = (state_attr('light.woonkamer_jaga_pui', 'brightness') | int(0) / 255 * 100) | int(0) %}
+            {{ ((raw_pct / 5) | round(0)) * 5 }}
+          {% else %}
+            0
+          {% endif %}
+        preset_modes: ["silent", "normal", "boost"]
+        turn_on:
+          - if:
+              - condition: not
+                conditions:
+                  - condition: state
+                    entity_id: input_select.jaga_fan_modus
+                    state: "Uit"
+            then:
+              - action: light.turn_on
+                target:
+                  entity_id: light.woonkamer_jaga_pui
+            else:
+              - action: light.turn_off
+                target:
+                  entity_id: light.woonkamer_jaga_pui
+        turn_off:
+          - action: light.turn_off
+            target:
+              entity_id: light.woonkamer_jaga_pui
+        set_percentage:
+          - if:
+              - condition: not
+                conditions:
+                  - condition: state
+                    entity_id: input_select.jaga_fan_modus
+                    state: "Uit"
+            then:
+              - action: light.turn_on
+                target:
+                  entity_id: light.woonkamer_jaga_pui
+                data:
+                  brightness_pct: >
+                    {% set gekozen_pct = percentage | int(0) %}
+                    {% set actieve_preset = state_attr('fan.jaga_pui', 'preset_mode') %}
+                    {% if actieve_preset == 'silent' %} {% set max_pct = 45 %}
+                    {% elif actieve_preset == 'normal' %} {% set max_pct = 75 %}
+                    {% else %} {% set max_pct = 100 %} {% endif %}
+                    {% if gekozen_pct > max_pct %} {{ max_pct }} {% else %} {{ gekozen_pct }} {% endif %}
+            else:
+              - action: light.turn_off
+                target:
+                  entity_id: light.woonkamer_jaga_pui
+        set_preset_mode:
+          - if:
+              - condition: not
+                conditions:
+                  - condition: state
+                    entity_id: input_select.jaga_fan_modus
+                    state: "Uit"
+            then:
+              - action: light.turn_on
+                target:
+                  entity_id: light.woonkamer_jaga_pui
+                data:
+                  brightness_pct: >
+                    {% set huidige_snelheid = state_attr('fan.jaga_pui', 'percentage') | int(0) %}
+                    {% if preset_mode == 'silent' %} {% set max_pct = 45 %}
+                    {% elif preset_mode == 'normal' %} {% set max_pct = 75 %}
+                    {% else %} {% set max_pct = 100 %} {% endif %}
+                    {% if huidige_snelheid == 0 or states('light.woonkamer_jaga_pui') == 'off' %} 0
+                    {% elif huidige_snelheid > max_pct %} {{ max_pct }}
+                    {% else %} {{ huidige_snelheid }} {% endif %}
+            else:
+              - action: light.turn_off
+                target:
+                  entity_id: light.woonkamer_jaga_pui
+        attributes:
+          modus: "{{ states('input_select.jaga_fan_modus') }}"
+
+      # --- JAGA VOOR GROOT ---
+      - name: "Jaga voor groot"
+        unique_id: "jaga_voor_groot_custom"
+        optimistic: true
+        #state: "{{ states('light.jaga_voor_groot') }}"
+        state: "{{ is_state('light.jaga_voor_groot', 'on') }}"
+        speed_count: 20
+        percentage: >
+          {% if is_state('light.jaga_voor_groot', 'on') %}
+            {% set raw_pct = (state_attr('light.jaga_voor_groot', 'brightness') | int(0) / 255 * 100) | int(0) %}
+            {{ ((raw_pct / 5) | round(0)) * 5 }}
+          {% else %}
+            0
+          {% endif %}
+        preset_modes: ["silent", "normal", "boost"]
+        turn_on:
+          - if:
+              - condition: not
+                conditions:
+                  - condition: state
+                    entity_id: input_select.jaga_fan_modus
+                    state: "Uit"
+            then:
+              - action: light.turn_on
+                target:
+                  entity_id: light.jaga_voor_groot
+            else:
+              - action: light.turn_off
+                target:
+                  entity_id: light.jaga_voor_groot
+        turn_off:
+          - action: light.turn_off
+            target:
+              entity_id: light.jaga_voor_groot
+        set_percentage:
+          - if:
+              - condition: not
+                conditions:
+                  - condition: state
+                    entity_id: input_select.jaga_fan_modus
+                    state: "Uit"
+            then:
+              - action: light.turn_on
+                target:
+                  entity_id: light.jaga_voor_groot
+                data:
+                  brightness_pct: >
+                    {% set gekozen_pct = percentage | int(0) %}
+                    {% set actieve_preset = state_attr('fan.jaga_voor_groot', 'preset_mode') %}
+                    {% if actieve_preset == 'silent' %} {% set max_pct = 45 %}
+                    {% elif actieve_preset == 'normal' %} {% set max_pct = 75 %}
+                    {% else %} {% set max_pct = 100 %} {% endif %}
+                    {% if gekozen_pct > max_pct %} {{ max_pct }} {% else %} {{ gekozen_pct }} {% endif %}
+            else:
+              - action: light.turn_off
+                target:
+                  entity_id: light.jaga_voor_groot
+        set_preset_mode:
+          - if:
+              - condition: not
+                conditions:
+                  - condition: state
+                    entity_id: input_select.jaga_fan_modus
+                    state: "Uit"
+            then:
+              - action: light.turn_on
+                target:
+                  entity_id: light.jaga_voor_groot
+                data:
+                  brightness_pct: >
+                    {% set huidige_snelheid = state_attr('fan.jaga_voor_groot', 'percentage') | int(0) %}
+                    {% if preset_mode == 'silent' %} {% set max_pct = 45 %}
+                    {% elif preset_mode == 'normal' %} {% set max_pct = 75 %}
+                    {% else %} {% set max_pct = 100 %} {% endif %}
+                    {% if huidige_snelheid == 0 or states('light.jaga_voor_groot') == 'off' %} 0
+                    {% elif huidige_snelheid > max_pct %} {{ max_pct }}
+                    {% else %} {{ huidige_snelheid }} {% endif %}
+            else:
+              - action: light.turn_off
+                target:
+                  entity_id: light.jaga_voor_groot
+        attributes:
+          modus: "{{ states('input_select.jaga_fan_modus') }}"
+
+      # --- JAGA VOOR KLEIN ---
+      # (Let op: pas de 'state:' regel ook zo aan bij pui, bijkeuken en voor_groot)
+      - name: "Jaga voor klein"
+        unique_id: "jaga_voor_klein"
+        optimistic: true
+        state: "{{ is_state('light.jaga_voor_klein', 'on') }}"
+        speed_count: 20
+        percentage: >
+          {% if is_state('light.jaga_voor_klein', 'on') %}
+            {% set raw_pct = (state_attr('light.jaga_voor_klein', 'brightness') | int(0) / 255 * 100) | int(0) %}
+            {{ ((raw_pct / 5) | round(0)) * 5 }}
+          {% else %}
+            0
+          {% endif %}
+        preset_modes: ["silent", "normal", "boost"]
+        turn_on:
+          - if:
+              - condition: not
+                conditions:
+                  - condition: state
+                    entity_id: input_select.jaga_fan_modus
+                    state: "Uit"
+            then:
+              - action: light.turn_on
+                target:
+                  entity_id: light.jaga_voor_klein
+            else:
+              - action: light.turn_off
+                target:
+                  entity_id: light.jaga_voor_klein
+        turn_off:
+          - action: light.turn_off
+            target:
+              entity_id: light.jaga_voor_klein
+        set_percentage:
+          - if:
+              - condition: not
+                conditions:
+                  - condition: state
+                    entity_id: input_select.jaga_fan_modus
+                    state: "Uit"
+            then:
+              - action: light.turn_on
+                target:
+                  entity_id: light.jaga_voor_klein
+                data:
+                  brightness_pct: >
+                    {% set gekozen_pct = percentage | int(0) %}
+                    {% set actieve_preset = state_attr('fan.jaga_voor_klein', 'preset_mode') %}
+                    {% if actieve_preset == 'silent' %} {% set max_pct = 45 %}
+                    {% elif actieve_preset == 'normal' %} {% set max_pct = 75 %}
+                    {% else %} {% set max_pct = 100 %} {% endif %}
+                    {% if gekozen_pct > max_pct %} {{ max_pct }} {% else %} {{ gekozen_pct }} {% endif %}
+            else:
+              - action: light.turn_off
+                target:
+                  entity_id: light.jaga_voor_klein
+        set_preset_mode:
+          - if:
+              - condition: not
+                conditions:
+                  - condition: state
+                    entity_id: input_select.jaga_fan_modus
+                    state: "Uit"
+            then:
+              - action: light.turn_on
+                target:
+                  entity_id: light.jaga_voor_klein
+                data:
+                  brightness_pct: >
+                    {% set huidige_snelheid = state_attr('fan.jaga_voor_klein', 'percentage') | int(0) %}
+                    {% if preset_mode == 'silent' %} {% set max_pct = 45 %}
+                    {% elif preset_mode == 'normal' %} {% set max_pct = 75 %}
+                    {% else %} {% set max_pct = 100 %} {% endif %}
+                    {% if huidige_snelheid == 0 or states('light.jaga_voor_klein') == 'off' %} 0
+                    {% elif huidige_snelheid > max_pct %} {{ max_pct }}
+                    {% else %} {{ huidige_snelheid }} {% endif %}
+            else:
+              - action: light.turn_off
+                target:
+                  entity_id: light.jaga_voor_klein
+        attributes:
+          modus: "{{ states('input_select.jaga_fan_modus') }}"
+
+      # # --- JAGA VOOR KLEIN ---
+      # - name: "Jaga voor klein"
+      #   unique_id: "jaga_voor_klein"
+      #   optimistic: true
+      #   state: "{{ states('light.jaga_voor_klein') }}"
+      #   speed_count: 20
+      #   percentage: >
+      #     {% if is_state('light.jaga_voor_klein', 'on') %}
+      #       {% set raw_pct = (state_attr('light.jaga_voor_klein', 'brightness') | int(0) / 255 * 100) | int(0) %}
+      #       {{ ((raw_pct / 5) | round(0)) * 5 }}
+      #     {% else %}
+      #       0
+      #     {% endif %}
+      #   preset_modes: ["silent", "normal", "boost"]
+      #   turn_on:
+      #     - if:
+      #         - condition: not
+      #           conditions:
+      #             - condition: state
+      #               entity_id: input_select.jaga_fan_modus
+      #               state: "Uit"
+      #       then:
+      #         - action: light.turn_on
+      #           target:
+      #             entity_id: light.jaga_voor_klein
+      #       else:
+      #         - action: light.turn_off
+      #           target:
+      #             entity_id: light.jaga_voor_klein
+      #   turn_off:
+      #     - action: light.turn_off
+      #       target:
+      #         entity_id: light.jaga_voor_klein
+      #   set_percentage:
+      #     - if:
+      #         - condition: not
+      #           conditions:
+      #             - condition: state
+      #               entity_id: input_select.jaga_fan_modus
+      #               state: "Uit"
+      #       then:
+      #         - action: light.turn_on
+      #           target:
+      #             entity_id: light.jaga_voor_klein
+      #           data:
+      #             brightness_pct: >
+      #               {% set gekozen_pct = percentage | int(0) %}
+      #               {% set actieve_preset = state_attr('fan.jaga_voor_klein', 'preset_mode') %}
+      #               {% if actieve_preset == 'silent' %} {% set max_pct = 45 %}
+      #               {% elif actieve_preset == 'normal' %} {% set max_pct = 75 %}
+      #               {% else %} {% set max_pct = 100 %} {% endif %}
+      #               {% if gekozen_pct > max_pct %} {{ max_pct }} {% else %} {{ gekozen_pct }} {% endif %}
+      #       else:
+      #         - action: light.turn_off
+      #           target:
+      #             entity_id: light.jaga_voor_klein
+      #   set_preset_mode:
+      #     - if:
+      #         - condition: not
+      #           conditions:
+      #             - condition: state
+      #               entity_id: input_select.jaga_fan_modus
+      #               state: "Uit"
+      #       then:
+      #         - action: light.turn_on
+      #           target:
+      #             entity_id: light.jaga_voor_klein
+      #           data:
+      #             brightness_pct: >
+      #               {% set huidige_snelheid = state_attr('fan.jaga_voor_klein', 'percentage') | int(0) %}
+      #               {% if preset_mode == 'silent' %} {% set max_pct = 45 %}
+      #               {% elif preset_mode == 'normal' %} {% set max_pct = 75 %}
+      #               {% else %} {% set max_pct = 100 %} {% endif %}
+      #               {% if huidige_snelheid == 0 or states('light.jaga_voor_klein') == 'off' %} 0
+      #               {% elif huidige_snelheid > max_pct %} {{ max_pct }}
+      #               {% else %} {{ huidige_snelheid }} {% endif %}
+      #       else:
+      #         - action: light.turn_off
+      #           target:
+      #             entity_id: light.jaga_voor_klein
+      #   attributes:
+      #     modus: "{{ states('input_select.jaga_fan_modus') }}"
+
+
+      # =========================================================
+      # 2. OVERKOEPELENDE SLIMME GROEP
+      # =========================================================
+      - name: "Jaga Alle Ventilatoren"
+        unique_id: "jaga_groep_ventilatoren_custom"
+        state: >
+          {{ 'on' in [states('fan.jaga_pui'), states('fan.jaga_bijkeuken'), states('fan.jaga_voor_groot'), states('fan.jaga_voor_klein')] }}
+        speed_count: 20
+        percentage: >
+          {% set fans = [ 'fan.jaga_pui', 'fan.jaga_bijkeuken', 'fan.jaga_voor_groot', 'fan.jaga_voor_klein' ] %}
+          {% set active_fans = fans | map('state_attr', 'percentage') | select('number') | reject('equalto', 0) | list %}
+          {% if active_fans | length > 0 %}
+            {{ (( (active_fans | sum / active_fans | length) / 5 ) | round(0)) * 5 }}
+          {% else %}
+            0
+          {% endif %}
+        preset_modes: ["silent", "normal", "boost", "mixed"]
+        preset_mode: >
+          {% set bijkeuken = state_attr('fan.jaga_bijkeuken', 'preset_mode') %}
+          {% set pui = state_attr('fan.jaga_pui', 'preset_mode') %}
+          {% set voor_groot = state_attr('fan.jaga_voor_groot', 'preset_mode') %}
+          {% set voor_klein = state_attr('fan.jaga_voor_klein', 'preset_mode') %}
+          {% if bijkeuken in ['silent', 'normal', 'boost'] and bijkeuken == pui and pui == voor_groot and voor_groot == voor_klein %}
+            {{ bijkeuken }}
+          {% else %}
+            mixed
+          {% endif %}
+        turn_on:
+          - if:
+              - condition: not
+                conditions:
+                  - condition: state
+                    entity_id: input_select.jaga_fan_modus
+                    state: "Uit"
+            then:
+              - action: fan.turn_on
+                target:
+                  entity_id: [fan.jaga_pui, fan.jaga_bijkeuken, fan.jaga_voor_groot, fan.jaga_voor_klein]
+            else:
+              - action: fan.turn_off
+                target:
+                  entity_id: [fan.jaga_pui, fan.jaga_bijkeuken, fan.jaga_voor_groot, fan.jaga_voor_klein]
+        turn_off:
+          - action: fan.turn_off
+            target:
+              entity_id: [fan.jaga_pui, fan.jaga_bijkeuken, fan.jaga_voor_groot, fan.jaga_voor_klein]
+        set_percentage:
+          - if:
+              - condition: not
+                conditions:
+                  - condition: state
+                    entity_id: input_select.jaga_fan_modus
+                    state: "Uit"
+            then:
+              - action: fan.set_percentage
+                target:
+                  entity_id: [fan.jaga_pui, fan.jaga_bijkeuken, fan.jaga_voor_groot, fan.jaga_voor_klein]
+                data:
+                  percentage: "{{ percentage }}"
+            else:
+              - action: fan.turn_off
+                target:
+                  entity_id: [fan.jaga_pui, fan.jaga_bijkeuken, fan.jaga_voor_groot, fan.jaga_voor_klein]
+        set_preset_mode:
+          - if:
+              - condition: not
+                conditions:
+                  - condition: state
+                    entity_id: input_select.jaga_fan_modus
+                    state: "Uit"
+              - condition: template
+                value_template: "{{ preset_mode != 'mixed' }}"
+            then:
+              - action: fan.set_preset_mode
+                target:
+                  entity_id: [fan.jaga_pui, fan.jaga_bijkeuken, fan.jaga_voor_groot, fan.jaga_voor_klein]
+                data:
+                  preset_mode: "{{ preset_mode }}"
+            else:
+              - action: fan.turn_off
+                target:
+                  entity_id: [fan.jaga_pui, fan.jaga_bijkeuken, fan.jaga_voor_groot, fan.jaga_voor_klein]
+        attributes:
+          modus: "{{ states('input_select.jaga_fan_modus') }}"
+          groep_status: >
+            {% set bijkeuken = state_attr('fan.jaga_bijkeuken', 'preset_mode') %}
+            {% set pui = state_attr('fan.jaga_pui', 'preset_mode') %}
+            {% set voor_groot = state_attr('fan.jaga_voor_groot', 'preset_mode') %}
+            {% set voor_klein = state_attr('fan.jaga_voor_klein', 'preset_mode') %}
+            {% if bijkeuken in ['silent', 'normal', 'boost'] and bijkeuken == pui and pui == voor_groot and voor_groot == voor_klein %}
+              {{ bijkeuken }}
+            {% else %}
+              Mixed
+            {% endif %}
+
+
+
+      # # =========================================================
+      # # 2. OVERKOEPELENDE SLIMME GROEP
+      # # =========================================================
+      # - name: "Jaga Alle Ventilatoren"
+      #   unique_id: "jaga_groep_ventilatoren_custom"
+      #   state: >
+      #     {{ 'on' in [states('fan.jaga_pui'), states('fan.jaga_bijkeuken'), states('fan.jaga_voor_groot'), states('fan.jaga_voor_klein')] }}
+      #   speed_count: 20
+      #   percentage: >
+      #     {% set fans = [ 'fan.jaga_pui', 'fan.jaga_bijkeuken', 'fan.jaga_voor_groot', 'fan.jaga_voor_klein' ] %}
+      #     {% set active_fans = fans | map('state_attr', 'percentage') | select('number') | reject('equalto', 0) | list %}
+      #     {% if active_fans | length > 0 %}
+      #       {{ (( (active_fans | sum / active_fans | length) / 5 ) | round(0)) * 5 }}
+      #     {% else %}
+      #       0
+      #     {% endif %}
+      #   preset_modes: ["silent", "normal", "boost"]
+      #   preset_mode: >
+      #     {% set bijkeuken = state_attr('fan.jaga_bijkeuken', 'preset_mode') %}
+      #     {% set pui = state_attr('fan.jaga_pui', 'preset_mode') %}
+      #     {% set voor_groot = state_attr('fan.jaga_voor_groot', 'preset_mode') %}
+      #     {% set voor_klein = state_attr('fan.jaga_voor_klein', 'preset_mode') %}
+      #     {% if bijkeuken == pui and pui == voor_groot and voor_groot == voor_klein %}
+      #       {{ bijkeuken }}
+      #     {% else %}
+      #       mixed
+      #     {% endif %}
+      #   turn_on:
+      #     - if:
+      #         - condition: not
+      #           conditions:
+      #             - condition: state
+      #               entity_id: input_select.jaga_fan_modus
+      #               state: "Uit"
+      #       then:
+      #         - action: fan.turn_on
+      #           target:
+      #             entity_id: [fan.jaga_pui, fan.jaga_bijkeuken, fan.jaga_voor_groot, fan.jaga_voor_klein]
+      #       else:
+      #         - action: fan.turn_off
+      #           target:
+      #             entity_id: [fan.jaga_pui, fan.jaga_bijkeuken, fan.jaga_voor_groot, fan.jaga_voor_klein]
+      #   turn_off:
+      #     - action: fan.turn_off
+      #       target:
+      #         entity_id: [fan.jaga_pui, fan.jaga_bijkeuken, fan.jaga_voor_groot, fan.jaga_voor_klein]
+      #   set_percentage:
+      #     - if:
+      #         - condition: not
+      #           conditions:
+      #             - condition: state
+      #               entity_id: input_select.jaga_fan_modus
+      #               state: "Uit"
+      #       then:
+      #         - action: fan.set_percentage
+      #           target:
+      #             entity_id: [fan.jaga_pui, fan.jaga_bijkeuken, fan.jaga_voor_groot, fan.jaga_voor_klein]
+      #           data:
+      #             percentage: "{{ percentage }}"
+      #       else:
+      #         - action: fan.turn_off
+      #           target:
+      #             entity_id: [fan.jaga_pui, fan.jaga_bijkeuken, fan.jaga_voor_groot, fan.jaga_voor_klein]
+      #   set_preset_mode:
+      #     - if:
+      #         - condition: not
+      #           conditions:
+      #             - condition: state
+      #               entity_id: input_select.jaga_fan_modus
+      #               state: "Uit"
+      #       then:
+      #         - action: fan.set_preset_mode
+      #           target:
+      #             entity_id: [fan.jaga_pui, fan.jaga_bijkeuken, fan.jaga_voor_groot, fan.jaga_voor_klein]
+      #           data:
+      #             preset_mode: "{{ preset_mode }}"
+      #       else:
+      #         - action: fan.turn_off
+      #           target:
+      #             entity_id: [fan.jaga_pui, fan.jaga_bijkeuken, fan.jaga_voor_groot, fan.jaga_voor_klein]
+      #   attributes:
+      #     modus: "{{ states('input_select.jaga_fan_modus') }}"
+      #     groep_status: >
+      #       {% set bijkeuken = state_attr('fan.jaga_bijkeuken', 'preset_mode') %}
+      #       {% set pui = state_attr('fan.jaga_pui', 'preset_mode') %}
+      #       {% set voor_groot = state_attr('fan.jaga_voor_groot', 'preset_mode') %}
+      #       {% set voor_klein = state_attr('fan.jaga_voor_klein', 'preset_mode') %}
+      #       {% if bijkeuken == pui and pui == voor_groot and voor_groot == voor_klein %}
+      #         {{ bijkeuken }}
+      #       {% else %}
+      #         Mixed
+      #       {% endif %}
+
+
+
+  - sensor: 
+    - name: "Jaga DBH fanspeed"
+      unique_id: jaga_dbh_fanspeed
+      unit_of_measurement: "%"
+      state_class: measurement
+      icon: mdi:brightness-6
+      # Tip: Haal de hashtag weg als je wilt dat de sensor 'unavailable' wordt als de groep uit staat
+      # availability: >
+      #   {{ is_state('fan.jaga_alle_ventilatoren', 'on') }}
+      state: >
+        {% if is_state('fan.jaga_alle_ventilatoren', 'on') %}
+        {{ state_attr('fan.jaga_alle_ventilatoren', 'percentage') | int(0) }}
+        {% else %}
+          0
+        {% endif %}
+
+
+

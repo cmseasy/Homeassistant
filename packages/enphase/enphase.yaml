@@ -1,17 +1,3 @@
-sensor:
-
-# Enphase gedwongen offline minuten
-  - platform: history_stats
-    name: "Enphase productie uit tijdens zonuren" 
-    unique_id: enphase_productie_uit_tijdens_zonuren
-    entity_id: input_boolean.enphase_productie_uit_tijdens_zonuren
-    state: "on"
-    type: time
-    start: "{{ today_at('00:00') }}"
-    end: "{{ now() }}" 
-
-
-
 ###   Zonnepanelen   ###
 
 #
@@ -19,63 +5,62 @@ sensor:
 #
 template:
   - sensor:
-    - unique_id: vermogen_per_wp_oost
-      name: "Vermogen per Wp oost"
-      state_class: measurement
-      unit_of_measurement: "W"
-      device_class: power
-      icon: mdi:solar-power-variant-outline
-      availability: >
-        {{  states('sensor.zonnepanelen_oost') not in ['unavailable', 'unknown'] }}
-      state: >-
-        {% if has_value('sensor.zonnepanelen_oost') %}
-        {{ ( states('sensor.zonnepanelen_oost') | float(0) |round(3)
-        / (6*360) ) |round(3) 
-        }}
-        {% else %}
-          {{ this.state }}
-        {% endif %}
-#
-# Zonnepanelen Zuid Wat per Watpiek/Wp
-#
+      - unique_id: vermogen_per_wp_oost
+        name: "Vermogen per Wp oost"
+        state_class: measurement
+        unit_of_measurement: "W"
+        device_class: power
+        icon: mdi:solar-power-variant-outline
+        availability: >
+          {{  states('sensor.zonnepanelen_oost') not in ['unavailable', 'unknown'] }}
+        state: >-
+          {% if has_value('sensor.zonnepanelen_oost') %}
+          {{ ( states('sensor.zonnepanelen_oost') | float(0) |round(3)
+          / (6*360) ) |round(3) 
+          }}
+          {% else %}
+            {{ this.state }}
+          {% endif %}
+  #
+  # Zonnepanelen Zuid Wat per Watpiek/Wp
+  #
   - sensor:
-    - unique_id: vermogen_per_wp_zuid
-      name: "Vermogen per Wp zuid"
-      state_class: measurement
-      unit_of_measurement: "W"
-      device_class: power
-      icon: mdi:solar-power-variant-outline
-      availability: >
-        {{  states('sensor.zonnepanelen_zuid') not in ['unavailable', 'unknown'] }}
-      state: >-
-        {% if has_value('sensor.zonnepanelen_zuid') %}
-        {{ ( states('sensor.zonnepanelen_zuid') | float(0) 
-        / (2*290) ) |round(3) 
-        }}
-        {% else %}
-          {{ this.state }}
-        {% endif %}
-#
-# Zonnepanelen West W/Wat per Watpiek
-#
+      - unique_id: vermogen_per_wp_zuid
+        name: "Vermogen per Wp zuid"
+        state_class: measurement
+        unit_of_measurement: "W"
+        device_class: power
+        icon: mdi:solar-power-variant-outline
+        availability: >
+          {{  states('sensor.zonnepanelen_zuid') not in ['unavailable', 'unknown'] }}
+        state: >-
+          {% if has_value('sensor.zonnepanelen_zuid') %}
+          {{ ( states('sensor.zonnepanelen_zuid') | float(0) 
+          / (2*290) ) |round(3) 
+          }}
+          {% else %}
+            {{ this.state }}
+          {% endif %}
+  #
+  # Zonnepanelen West W/Wat per Watpiek
+  #
   - sensor:
-    - unique_id: vermogen_per_wp_west
-      name: "Vermogen per Wp west"
-      state_class: measurement
-      unit_of_measurement: "W"
-      device_class: power
-      icon: mdi:solar-power-variant-outline
-      availability: >
-        {{  states('sensor.zonnepanelen_west') not in ['unavailable', 'unknown'] }}
-      state: >-
-        {% if has_value('sensor.zonnepanelen_west') %}
-        {{ ( states('sensor.zonnepanelen_west') | float(0) 
-        / (6*360) ) | round(3) 
-        }}
-        {% else %}
-          {{ this.state }}
-        {% endif %}
-
+      - unique_id: vermogen_per_wp_west
+        name: "Vermogen per Wp west"
+        state_class: measurement
+        unit_of_measurement: "W"
+        device_class: power
+        icon: mdi:solar-power-variant-outline
+        availability: >
+          {{  states('sensor.zonnepanelen_west') not in ['unavailable', 'unknown'] }}
+        state: >-
+          {% if has_value('sensor.zonnepanelen_west') %}
+          {{ ( states('sensor.zonnepanelen_west') | float(0) 
+          / (6*360) ) | round(3) 
+          }}
+          {% else %}
+            {{ this.state }}
+          {% endif %}
 
 # - sensor:
 #   - unique_id: stroomproductie
@@ -89,3 +74,41 @@ template:
 #     state: >-
 #       {{ (states ('sensor.smartmeter_stroomproductie')) | int(0) *-1 }}
 
+# Voor kosten berekening 
+  - sensor:
+      - name: "Marstek Laden vanuit Net"
+        unique_id: marstek_laden_vanuit_net
+        unit_of_measurement: "W"
+        device_class: power
+        state_class: measurement
+        state: >
+          {% set batterij_laden = states('sensor.omnibattery_system_charge_power') | float(0) %}
+          {% set p1_vermogen = states('sensor.envoy_vermogen_rest_p1') | float(0) %}
+          {% set net_afname = [p1_vermogen, 0] | max %}
+
+          {% if batterij_laden > 0 and net_afname > 0 %}
+            {{ [batterij_laden, net_afname] | min | round(0) }}
+          {% else %}
+            0
+          {% endif %}
+        availability: >
+          {{ has_value('sensor.omnibattery_system_charge_power') and has_value('sensor.envoy_vermogen_rest_p1') }}
+
+      - name: "Marstek Laden vanuit Zon"
+        unique_id: marstek_laden_vanuit_zon
+        unit_of_measurement: "W"
+        device_class: power
+        state_class: measurement
+        state: >
+          {% set batterij_laden = states('sensor.omnibattery_system_charge_power') | float(0) %}
+          {% set p1_vermogen = states('sensor.envoy_vermogen_rest_p1') | float(0) %}
+          {% set net_afname = [p1_vermogen, 0] | max %}
+
+          {% if batterij_laden > 0 %}
+            {% set uit_net = [batterij_laden, net_afname] | min %}
+            {{ [batterij_laden - uit_net, 0] | max | round(0) }}
+          {% else %}
+            0
+          {% endif %}
+        availability: >
+          {{ has_value('sensor.omnibattery_system_charge_power') and has_value('sensor.envoy_vermogen_rest_p1') }}

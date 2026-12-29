@@ -1,0 +1,91 @@
+sensor:
+  - platform: nordpool # id: nordpool_kwh_nl_eur_4_095_021, name Energieleverancier Leverprijs all-in 
+    region: "NL"
+    currency: "EUR"
+    VAT: True
+    precision: 4
+    low_price_cutoff: 0.95
+    price_in_cents: false
+    price_type: kWh
+    additional_costs: >
+      {% set energiebelasting_excl = 0.09161 %}
+      {% set inkoopvergoeding_excl = 0.00826 %}
+      {{ (energiebelasting_excl + inkoopvergoeding_excl) | float }}
+
+
+template:
+  - sensor:
+      # 1. VOOR 2026 (MET SALDEREN)
+      - name: "Energieleverancier Terugleverprijs 2026 (Salderen)"
+        unique_id: energieleverancier_terugleverprijs
+        default_entity_id: sensor.energieleverancier_terugleverprijs
+        unit_of_measurement: "EUR/kWh"
+        device_class: monetary
+        state: >
+          {% set verkoop_incl = 0.0100 %}
+          {% set all_in = states('sensor.nordpool_kwh_nl_eur_4_095_021') | float(0) %}
+          {{ (all_in - verkoop_incl) | round(4) }}
+        attributes:
+          raw_today: >
+            {% set verkoop_incl = 0.0100 %}
+            {% set ns = namespace(items=[]) %}
+            {% for item in state_attr('sensor.nordpool_kwh_nl_eur_4_095_021', 'raw_today') or [] %}
+              {% set ns.items = ns.items + [{
+                'start': item.start.isoformat(),
+                'end': item.end.isoformat(),
+                'value': (item.value - verkoop_incl) | round(4)
+              }] %}
+            {% endfor %}
+            {{ ns.items }}
+          raw_tomorrow: >
+            {% set verkoop_incl = 0.0100 %}
+            {% set ns = namespace(items=[]) %}
+            {% for item in state_attr('sensor.nordpool_kwh_nl_eur_4_095_021', 'raw_tomorrow') or [] %}
+              {% set ns.items = ns.items + [{
+                'start': item.start.isoformat(),
+                'end': item.end.isoformat(),
+                'value': (item.value - verkoop_incl) | round(4)
+              }] %}
+            {% endfor %}
+            {{ ns.items }}
+
+
+      # 2. VOOR NA 2026 (ZONDER SALDEREN)
+      # Kale marktprijs excl. btw en energiebelasting, minus € 0,0100 verkoopvergoeding
+      - name: "Energieleverancier Terugleverprijs Vanaf 2027"
+        unique_id: energieleverancier_terugleverprijs_vanaf_2027
+        unit_of_measurement: "EUR/kWh"
+        device_class: monetary
+        state: >
+          {% set eb_incl = 0.09161 * 1.21 %}
+          {% set inkoop_incl = 0.0100 %}
+          {% set verkoop_incl = 0.0100 %}
+          {% set all_in = states('sensor.nordpool_kwh_nl_eur_4_095_021') | float(0) %}
+          {{ (((all_in - eb_incl - inkoop_incl) / 1.21) - verkoop_incl) | round(4) }}
+        attributes:
+          raw_today: >
+            {% set eb_incl = 0.09161 * 1.21 %}
+            {% set inkoop_incl = 0.0100 %}
+            {% set verkoop_incl = 0.0100 %}
+            {% set ns = namespace(items=[]) %}
+            {% for item in state_attr('sensor.nordpool_kwh_nl_eur_4_095_021', 'raw_today') or [] %}
+              {% set ns.items = ns.items + [{
+                'start': item.start.isoformat(),
+                'end': item.end.isoformat(),
+                'value': (((item.value - eb_incl - inkoop_incl) / 1.21) - verkoop_incl) | round(4)
+              }] %}
+            {% endfor %}
+            {{ ns.items }}
+          raw_tomorrow: >
+            {% set eb_incl = 0.09161 * 1.21 %}
+            {% set inkoop_incl = 0.0100 %}
+            {% set verkoop_incl = 0.0100 %}
+            {% set ns = namespace(items=[]) %}
+            {% for item in state_attr('sensor.nordpool_kwh_nl_eur_4_095_021', 'raw_tomorrow') or [] %}
+              {% set ns.items = ns.items + [{
+                'start': item.start.isoformat(),
+                'end': item.end.isoformat(),
+                'value': (((item.value - eb_incl - inkoop_incl) / 1.21) - verkoop_incl) | round(4)
+              }] %}
+            {% endfor %}
+            {{ ns.items }}

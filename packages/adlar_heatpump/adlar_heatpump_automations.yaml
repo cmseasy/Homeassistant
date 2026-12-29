@@ -1,0 +1,228 @@
+automation:
+  # 1. Gewenste kamertemperatuur / thermostaat setpoint (°C, tussen 15 en 25)
+  - alias: "Warmtepomp - gewenste binnentemperatuur instellen"
+    id: warmtepomp_gewenste_binnentemperatuur_instellen
+    mode: restart
+    triggers:
+      - trigger: state
+        entity_id: sensor.smart_thermostat_x_set_temperatuur
+        not_to:
+          - "unknown"
+          - "unavailable"
+      - trigger: time_pattern
+        minutes: "/20"
+      - trigger: homeassistant
+        event: start
+    variables:
+      setpoint: "{{ states('sensor.smart_thermostat_x_set_temperatuur') }}"
+      huidige_wp_temp: "{{ states('number.adlar_heatpump_modbus_target_temperature_indoor') }}"
+    conditions:
+      - condition: template
+        value_template: >
+          {{ setpoint | is_number and 15 <= (setpoint | float) <= 25 }}
+      - condition: template
+        value_template: >
+          {{ not (huidige_wp_temp | is_number) or (setpoint | float != huidige_wp_temp | float) }}
+    actions:
+      - action: adlar_heatpump.set_desired_indoor_temperature
+        data:
+          temperature: "{{ setpoint | float }}"
+
+  # 2. Binnentemperatuur (°C)
+  - alias: "Warmtepomp - binnentemperatuur doorgeven"
+    id: warmtepomp_binnentemperatuur_doorgeven
+    mode: restart
+    triggers:
+      - trigger: state
+        entity_id: sensor.smart_thermostat_x_temperatuur
+      - trigger: homeassistant
+        event: start
+    variables:
+      huidige_temp: "{{ states('sensor.smart_thermostat_x_temperatuur') }}"
+      vorige_temp: "{{ trigger.from_state.state if trigger.platform == 'state' and trigger.from_state is not none else 'unknown' }}"
+      veilige_temp: >
+        {% if huidige_temp | is_number %}
+          {{ huidige_temp | float }}
+        {% elif vorige_temp | is_number %}
+          {{ vorige_temp | float }}
+        {% else %}
+          20.0
+        {% endif %}
+    conditions:
+      - condition: template
+        value_template: >
+          {{ not (vorige_temp | is_number) or (veilige_temp | float != vorige_temp | float) }}
+    actions:
+      - action: adlar_heatpump.receive_external_indoor_temperature
+        data:
+          temperature_value: "{{ veilige_temp | float }}"
+
+
+
+  # 3. Buitentemperatuur (°C) via Buienradar (ververst elke 20 min i.v.m. 1 uur TTL)
+  - alias: "Warmtepomp - buitentemperatuur doorgeven"
+    id: warmtepomp_buitentemperatuur_doorgeven
+    mode: queued
+    max: 10
+    triggers:
+      - trigger: state
+        entity_id: sensor.buienradar_temperature
+      - trigger: time_pattern
+        minutes: "/20"
+      - trigger: homeassistant
+        event: start
+    conditions:
+      - condition: template
+        value_template: "{{ states('sensor.buienradar_temperature') | is_number }}"
+    actions:
+      - action: adlar_heatpump.receive_external_ambient_data
+        data:
+          temperature_value: "{{ states('sensor.buienradar_temperature') | float }}"
+
+  # 4. Windsnelheid (km/u rechtstreeks vanuit Buienradar)
+  - alias: "Warmtepomp - windsnelheid doorgeven"
+    id: warmtepomp_windsnelheid_doorgeven
+    mode: queued
+    max: 10
+    triggers:
+      - trigger: state
+        entity_id: sensor.buienradar_wind_speed
+      - trigger: time_pattern
+        minutes: "/20"
+      - trigger: homeassistant
+        event: start
+    conditions:
+      - condition: template
+        value_template: "{{ states('sensor.buienradar_wind_speed') | is_number }}"
+    actions:
+      - action: adlar_heatpump.receive_external_wind_data
+        data:
+          wind_speed: "{{ states('sensor.buienradar_wind_speed') | float | round(1) }}"
+
+
+  # 5. Zonnepaneel vermogen (W) via Envoy
+  - alias: "Warmtepomp - zonnepaneel vermogen doorgeven"
+    id: warmtepomp_zonnepaneel_vermogen_doorgeven
+    mode: queued
+    max: 10
+    triggers:
+      - trigger: state
+        entity_id: sensor.envoy_122025007960_power_production
+      - trigger: homeassistant
+        event: start
+    conditions:
+      - condition: template
+        value_template: "{{ states('sensor.envoy_122025007960_power_production') | is_number }}"
+    actions:
+      - action: adlar_heatpump.receive_external_solar_power
+        data:
+          power_value: "{{ states('sensor.envoy_122025007960_power_production') | float }}"
+
+  # 6. Zonnestraling (W/m²) via Buienradar
+  - alias: "Warmtepomp - zonnestraling doorgeven"
+    id: warmtepomp_zonnestraling_doorgeven
+    mode: queued
+    max: 10
+    triggers:
+      - trigger: state
+        entity_id: sensor.buienradar_irradiance
+      - trigger: time_pattern
+        minutes: "/20"
+      - trigger: homeassistant
+        event: start
+    conditions:
+      - condition: template
+        value_template: "{{ states('sensor.buienradar_irradiance') | is_number }}"
+    actions:
+      - action: adlar_heatpump.receive_external_solar_radiation
+        data:
+          radiation_value: "{{ states('sensor.buienradar_irradiance') | float }}"
+
+  # 7. Dynamische uurprijzen (€/kWh) via Nord Pool (ondersteunt zowel 24-uurs als 96-kwartiers lijsten)
+  - alias: "Warmtepomp - energieprijzen doorgeven"
+    id: warmtepomp_energieprijzen_doorgeven
+    mode: queued
+    max: 5
+    triggers:
+      - trigger: state
+        entity_id: sensor.nordpool_kwh_nl_eur_4_095_021
+      - trigger: time_pattern
+        minutes: "1"
+      - trigger: homeassistant
+        event: start
+    conditions:
+      - condition: template
+        value_template: >
+          {{ state_attr('sensor.nordpool_kwh_nl_eur_4_095_021', 'today') is iterable }}
+    actions:
+      - action: adlar_heatpump.receive_external_energy_prices
+        data:
+          prices_json: >
+            {% set entity = 'sensor.nordpool_kwh_nl_eur_4_095_021' %}
+            {% set today_raw = state_attr(entity, 'today') | default([], true) %}
+            {% set tomorrow_raw = state_attr(entity, 'tomorrow') | default([], true) %}
+            {% set ns = namespace(today=[], tomorrow=[]) %}
+            {% if today_raw | length >= 96 %}
+              {% for h in range(24) %}
+                {% set chunk = today_raw[h*4 : (h+1)*4] %}
+                {% set ns.today = ns.today + [(chunk | sum / (chunk | length)) | round(5)] %}
+              {% endfor %}
+            {% else %}
+              {% set ns.today = today_raw %}
+            {% endif %}
+            {% if tomorrow_raw is iterable and tomorrow_raw | length >= 96 %}
+              {% for h in range(24) %}
+                {% set chunk = tomorrow_raw[h*4 : (h+1)*4] %}
+                {% set ns.tomorrow = ns.tomorrow + [(chunk | sum / (chunk | length)) | round(5)] %}
+              {% endfor %}
+            {% elif tomorrow_raw is iterable %}
+              {% set ns.tomorrow = tomorrow_raw %}
+            {% endif %}
+            {% set upcoming = ns.today[now().hour:] + ns.tomorrow %}
+            {{ upcoming | tojson }}
+
+  - alias: "Warmtepomp - prestatierapport"
+    triggers:
+      - trigger: time
+        at: "08:00:00"
+    actions:
+      - action: adlar_heatpump.generate_performance_report
+        response_variable: rapport
+      - action: persistent_notification.create
+        data:
+          title: "Prestatierapport: {{ rapport.overall_score }} ({{ rapport.rating }})"
+          message: "{{ rapport.summary }}"
+
+  - alias: "Warmtepomp - nieuw gebouwinzicht"
+    triggers:
+      - trigger: device
+        domain: adlar_heatpump
+        device_id: 53aa1f812aa54a719b85cc85bbeb5bfb
+        type: building_insight_detected
+    actions:
+      - action: persistent_notification.create
+        data:
+          title: "Gebouwinzicht: {{ trigger.tokens.category }}"
+          message: "{{ trigger.tokens.insight }} {{ trigger.tokens.recommendation }}"
+
+  - alias: "Warmtepomp - adaptief advies uitvoeren"
+    id: warmtepomp_adaptief_advies_uitvoeren
+    mode: queued
+    max: 5
+    triggers:
+      - trigger: device
+        domain: adlar_heatpump
+        device_id: 53aa1f812aa54a719b85cc85bbeb5bfb
+        type: temperature_adjustment_recommended
+    conditions:
+      # Alleen uitvoeren als het gebouwmodel genoeg geleerd heeft (bijv. >= 50%)
+      - condition: template
+        value_template: "{{ trigger.tokens.building_model_confidence | float(0) >= 50 }}"
+    actions:
+      - action: adlar_heatpump.set_setpoint_for_mode
+        data:
+          temperature: "{{ trigger.tokens.recommended_temperature }}"
+          target: auto
+          decimal_handling: round
+
+

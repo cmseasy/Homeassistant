@@ -106,16 +106,73 @@ timer:
     icon: mdi:timer-lock-outline
     restore: true
 
+template:
+  - sensor:
+      # 1. Inlet temperatuur (T6)
+      - name: "WP Inlet Temperatuur Actief"
+        unique_id: wp_inlet_temperatuur_actief
+        unit_of_measurement: "°C"
+        device_class: temperature
+        state_class: measurement
+        state: >
+          {% set oud = states('sensor.adlar_water_inlet_temp_t6') %}
+          {% set nieuw = states('sensor.adlar_heatpump_modbus_measure_temperature_inlet') %}
+          {% if oud | is_number %}
+            {{ oud | float }}
+          {% elif nieuw | is_number %}
+            {{ nieuw | float }}
+          {% else %}
+            unavailable
+          {% endif %}
+        availability: >
+          {{ states('sensor.adlar_water_inlet_temp_t6') | is_number
+             or states('sensor.adlar_heatpump_modbus_measure_temperature_inlet') | is_number }}
+
+      # 2. Water flow
+      - name: "WP Water Flow Actief"
+        unique_id: wp_water_flow_actief
+        unit_of_measurement: "L/min"
+        device_class: volume_flow_rate
+        state_class: measurement
+        state: >
+          {% set oud = states('sensor.adlar_water_flow') %}
+          {% set nieuw = states('sensor.adlar_heatpump_modbus_measure_water') %}
+          {% if oud | is_number %}
+            {{ oud | float }}
+          {% elif nieuw | is_number %}
+            {{ nieuw | float }}
+          {% else %}
+            unavailable
+          {% endif %}
+        availability: >
+          {{ states('sensor.adlar_water_flow') | is_number
+             or states('sensor.adlar_heatpump_modbus_measure_water') | is_number }}
+
+      # 3. Buitentemperatuur (T1)
+      - name: "WP Buitentemperatuur Actief"
+        unique_id: wp_buitentemperatuur_actief
+        unit_of_measurement: "°C"
+        device_class: temperature
+        state_class: measurement
+        state: >
+          {% set oud = states('sensor.adlar_ambient_temp_t1') %}
+          {% set nieuw = states('sensor.adlar_heatpump_modbus_measure_temperature_ambient') %}
+          {% if oud | is_number %}
+            {{ oud | float }}
+          {% elif nieuw | is_number %}
+            {{ nieuw | float }}
+          {% else %}
+            unavailable
+          {% endif %}
+        availability: >
+          {{ states('sensor.adlar_ambient_temp_t1') | is_number
+             or states('sensor.adlar_heatpump_modbus_measure_temperature_ambient') | is_number }}
+
+
 #
 # Binary sensors
 #
 binary_sensor:
-  # scheduler_koelen_aan:
-  # name: "Scheduler koelen aan"
-  # icon: mdi:snowflake
-
-
-
   - platform: trend
     sensors:
       kamertemperatuur_stijgt:
@@ -137,14 +194,21 @@ binary_sensor:
         min_samples: 4 #6
         min_gradient: -0.00003  #####
 
+#       inlettemperatuur_daalt:
+#         friendly_name: 'Inlettemperatuur daalt'
+# #        entity_id: var.wp_inlet_temperatuur
+#         entity_id: sensor.adlar_water_inlet_temp_t6
+#         sample_duration: 
+#         max_samples: 10
+#         min_samples: 2 #6
+#         min_gradient: -0.00003  #####
       inlettemperatuur_daalt:
-        friendly_name: 'Inlettemperatuur daalt'
-#        entity_id: var.wp_inlet_temperatuur
-        entity_id: sensor.adlar_water_inlet_temp_t6
+        friendly_name: "Inlettemperatuur daalt"
+        entity_id: sensor.wp_inlet_temperatuur_actief
         sample_duration: 0
         max_samples: 10
-        min_samples: 2 #6
-        min_gradient: -0.00003  #####
+        min_samples: 2
+        min_gradient: -0.00003
 
       buffer_aanvoer_daalt:
         friendly_name: 'Buffervat aanvoer daalt'
@@ -183,22 +247,36 @@ binary_sensor:
 #     hysteresis: 0
 #     upper: 1
 
+#   - platform: threshold
+#     name: wp pomp water flow
+#     device_class: running
+# #    entity_id: var.wp_water_flow
+#     entity_id: sensor.adlar_water_flow  
+#     hysteresis: 0
+#     upper: 5  #####
   - platform: threshold
-    name: wp pomp water flow
+    name: "wp pomp water flow"
     device_class: running
-#    entity_id: var.wp_water_flow
-    entity_id: sensor.adlar_water_flow  
+    entity_id: sensor.wp_water_flow_actief
     hysteresis: 0
-    upper: 5  #####
+    upper: 5
+    
+#   - platform: threshold
+#     name: wp eco mode buitentemperatuur
+#     device_class: running
+# #    entity_id: var.wp_buitentemperatuur_gemeten
+#     entity_id: sensor.adlar_ambient_temp_t1
+#     hysteresis: 0
+#     upper: 6  #####
+#     lower: 5  #####
+  - platform: threshold
+    name: "wp eco mode buitentemperatuur"
+    device_class: running
+    entity_id: sensor.wp_buitentemperatuur_actief
+    hysteresis: 0
+    upper: 6
+    lower: 5
 
-  - platform: threshold
-    name: wp eco mode buitentemperatuur
-    device_class: running
-#    entity_id: var.wp_buitentemperatuur_gemeten
-    entity_id: sensor.adlar_ambient_temp_t1
-    hysteresis: 0
-    upper: 6  #####
-    lower: 5  #####
 
   - platform: tod
     name: wp eco mode nacht

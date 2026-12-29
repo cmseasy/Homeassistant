@@ -14,7 +14,7 @@ template:
     - unique_id: price_water_incl
       name: "Prijs water inclusief"
       state_class: measurement
-      unit_of_measurement: "€/m³"
+      unit_of_measurement: "EUR/m³"
   #    device_class: monetary
       icon: mdi:currency-eur
       state: >-

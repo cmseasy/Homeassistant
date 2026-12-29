@@ -1,0 +1,68 @@
+rest:
+  # - resource: http://192.168.1.30:5000/api/report/da/vandaag_en_morgen
+  #   verify_ssl: false
+  #   scan_interval: 600
+  #   sensor:
+  #     - name: DA Price
+  #       unique_id: da_price
+  #       unit_of_measurement: 'euro/kWh'
+  #       value_template: >
+  #         {% set hour = now().hour %}
+  #         {% if value_json is defined and value_json.data is defined and value_json.data | length > hour %}
+  #           {{ (value_json.data[hour].da_ex) | round(5) }}
+  #         {% else %}
+  #           {{ states('sensor.da_price') | float(0) }}
+  #         {% endif %}
+  #       json_attributes:
+  #         - data
+
+  - resource: http://192.168.1.30:5000/api/report/consumption/vandaag_en_morgen
+    verify_ssl: false
+    scan_interval: 600
+    sensor:
+      - name: DAO Grid consumption
+        unique_id: dao_grid_consumption
+        unit_of_measurement: 'kWh'
+        value_template: >
+          {% set hour = now().hour %}
+          {% if value_json is defined and value_json.data is defined and value_json.data | length > hour %}
+            {{ (value_json.data[hour].value) | round(3) }}
+          {% else %}
+            {{ states('sensor.dao_grid_consumption') | float(0) }}
+          {% endif %}
+        json_attributes:
+          - data
+
+  - resource: http://192.168.1.30:5000/api/report/consumption/vandaag?cumulate=1
+    verify_ssl: false
+    scan_interval: 600
+    sensor:
+      - name: DAO Grid consumption cumulatief
+        unique_id: dao_grid_consumption_cumulatief
+        unit_of_measurement: 'kWh'
+        value_template: >
+          {% set hour = now().hour %}
+          {% if value_json is defined and value_json.data is defined and value_json.data | length > hour %}
+            {{ (value_json.data[hour].value) | round(3) }}
+          {% else %}
+            {{ states('sensor.dao_grid_consumption_cumulatief') | float(0) }}
+          {% endif %}
+        json_attributes:
+          - data
+
+  - resource: http://192.168.1.30:5000/api/report/production/vandaag_en_morgen
+    verify_ssl: false
+    scan_interval: 600
+    sensor:
+      - name: DAO Grid production
+        unique_id: dao_grid_production
+        unit_of_measurement: 'kWh'
+        value_template: >
+          {% set hour = now().hour %}
+          {% if value_json is defined and value_json.data is defined and value_json.data | length > hour %}
+            {{ (value_json.data[hour].value) | round(3) }}
+          {% else %}
+            {{ states('sensor.dao_grid_production') | float(0) }}
+          {% endif %}
+        json_attributes:
+          - data

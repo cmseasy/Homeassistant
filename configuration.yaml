@@ -3,6 +3,7 @@
 #
 default_config:
 
+
 homeassistant:
   packages: !include_dir_named packages
 
@@ -14,9 +15,19 @@ homeassistant:
         - 127.0.0.1
         - ::1
 
+  # Maak een box (nummer selecteer) en geen slider
   customize_glob:
     "number.adlar_*": # For number entities from integrations
       mode: box
+
+  # customize:
+  #   sensor.marstek_accu_totale_laadkosten:
+  #     device_class: monetary
+  #     unit_of_measurement: "EUR"
+  #   sensor.marstek_accu_totale_baten:
+  #     device_class: monetary
+  #     unit_of_measurement: "EUR"
+
 
 #
 # Text to speech
@@ -28,18 +39,27 @@ tts:
 # SQLite: database zonder history: tot purge datum
 #
 recorder:
-  #  db_url: !secret mariadb_url
   purge_keep_days: 7
-  commit_interval: 5
+  commit_interval: 5 # Schrijft data om de 5 s weg in de database
   auto_purge: true
   auto_repack: true
+  #  include:
+  #    entities:
+  #      # Deze wordt wél bijgehouden, ondanks de wildcard bij exclude:
+  #      - sensor.envoy_122025007960_net_power_consumption
+
   exclude:
     entity_globs:
       - sensor.time*
       - sensor.date*
+      - sensor.envoy_122025007960_net_power_consumption*
+      - sensor.envoy_122025007960_current_power_production*
+      - sensor.envoy_122025007960_current_power_consumption*
     entities:
       - sensor.huidige_elektriciteitsprijs_all_in
       - sensor.average_electricity_price
+      - sensor.energieleverancier_terugleverprijs
+      - sensor.energieleverancier_terugleverprijs_vanaf_2027
     #   - sensor.date_and_time
     #   - sensor.date_time
     #   - sensor.date_time_iso
@@ -56,32 +76,32 @@ recorder:
 #
 # InfluxDB: database met history: lange termijn data
 #
-influxdb:
-  default_measurement: state
-  include:
-    entity_globs:
-      - sensor.smartmeter_*
-      #      - sensor.envoy_lifetime_*
-      - sensor.envoy_122025007960_*
-      #      - sensor.adlar_warmtepomp_*
-      - sensor.adlar*
-      - sensor.zonnepanelen_*
-      - sensor.wp_*
-      - sensor.vermogen_per_wp_*
-      - sensor.watermeter_*
-      - sensor.airq_*_air_temperature
-      - sensor.airq_*_humidity
-      - sensor.airq_*_carbon_dioxide_co2_level
-      - sensor.*_last_seen
-      - sensor.warmtepomp_energieverbruik_e_*
-      - sensor.degree_days_this_year
-      - sensor.weighted_degree_days_this_year
-      - sensor.energy_consumption_*
-    entities:
-      - sensor.volle_zonuren
-#  exclude:
-#    entity_globs:
-#      - adlar_warmtepomp_wp_* # local tuya
+# influxdb:
+#   default_measurement: state
+#   include:
+#     entity_globs:
+#       - sensor.smartmeter_*
+#       #      - sensor.envoy_lifetime_*
+#       - sensor.envoy_122025007960_*
+#       #      - sensor.adlar_warmtepomp_*
+#       - sensor.adlar*
+#       - sensor.zonnepanelen_*
+#       - sensor.wp_*
+#       - sensor.vermogen_per_wp_*
+#       - sensor.watermeter_*
+#       - sensor.airq_*_air_temperature
+#       - sensor.airq_*_humidity
+#       - sensor.airq_*_carbon_dioxide_co2_level
+#       - sensor.*_last_seen
+#       - sensor.warmtepomp_energieverbruik_e_*
+#       - sensor.degree_days_this_year
+#       - sensor.weighted_degree_days_this_year
+#       - sensor.energy_consumption_*
+#     entities:
+#       - sensor.volle_zonuren
+# #  exclude:
+# #    entity_globs:
+# #      - adlar_warmtepomp_wp_* # local tuya
 
 #
 # Files include
@@ -104,8 +124,12 @@ automation ui: !include automations.yaml #ja
 #`
 # Log data
 #
+
 logger:
   default: warning
+  logs:
+    custom_components.adlar_heatpump: debug
+    pymodbus.logging: warning
   filters:
     homeassistant.components.script:
       - "Timeout when calling resource"
@@ -114,10 +138,6 @@ logger:
       - "The climate mode is OFF, but the switch device is ON"
   # logs:
   #   homeassistant.components.automation: debug
-
-
-
-
 
 #  logs:
 #    rest_command: debug
@@ -150,11 +170,13 @@ logbook:
 #   username: admin
 #   password: Ell82saS!@
 
-frontend:
-  extra_module_url:
-    - /hacsfiles/lovelace-card-mod/card-mod.js?hacstag=190927524421
-    - /hacsfiles/sidebar-organizer/sidebar-organizer.js?hacstag=932534411420
+# frontend:
+#   extra_module_url:
+#     - /hacsfiles/lovelace-card-mod/card-mod.js?hacstag=190927524421
 
+
+#    - /local/community/lovelace-card-mod/card-mod.js?v=190927524421
+#    - /hacsfiles/sidebar-organizer/sidebar-organizer.js?hacstag=932534411420
 
 # climate:
 #   - platform: dual_smart_thermostat
@@ -168,5 +190,87 @@ frontend:
 #     keep_alive:
 #       minutes: 1
 #     heat_cool_mode: true
+
+# Enphase 
+# command_line:
+#   - sensor:
+#       name: Enphase Bearer Token
+#       unique_id: enphase_bearer_token
+#       # We roepen hier het volledige commando in één keer op uit secrets.yaml:
+#       command: !secret enphase_token_command
+#       value_template: "OK"
+#       json_attributes:
+#         - raw_token
+#       scan_interval: 43200
+# rest:
+#   - resource: https://192.168.1.63/ivp/meters/readings
+#     scan_interval: 2
+#     verify_ssl: false
+#     headers:
+#       Authorization: >-
+#         {{ 'Bearer ' ~ state_attr('sensor.enphase_bearer_token', 'raw_token') }}
+#     sensor:
+#       - name: "Envoy Vermogen Rest (P1)"
+#         value_template: >
+#           {% if value_json is defined and value_json | length > 1 and value_json[1].activePower is defined %}
+#             {{ value_json[1].activePower | float | round(0) }}
+#           {% else %}
+#             0
+#           {% endif %}
+#         unit_of_measurement: "W"
+#         device_class: power
+
+# zet de laatste versie klaar via automation aangestuurd
+shell_command:
+  sync_kiosk_satellite_repo: >-
+    HOST="api.github.com";
+    PATH_REL="repos/jxlarrea/kiosk-satellite/releases";
+    mkdir -p /config/www/kiosk-satellite &&
+    curl -sL -H "User-Agent: HomeAssistant" "https://$HOST/$PATH_REL" -o /config/www/kiosk-satellite/releases.json &&
+    rm -f /config/www/kiosk-satellite/*.apk &&
+    for url in $(curl -sL -H "User-Agent: HomeAssistant" "https://$HOST/$PATH_REL/latest" | grep -o 'https://[^"]*arm64-v8a\.apk'); do
+      curl -sL "$url" -o "/config/www/kiosk-satellite/$(basename "$url")";
+    done
+
+command_line:
+  - binary_sensor:
+      name: "ASUS Scherm"
+      unique_id: asus_mint_scherm_status
+      scan_interval: 60
+      command: >
+        ping -c 1 -W 1 192.168.1.57 > /dev/null &&
+        ssh -i /config/.ssh/id_rsa -o UserKnownHostsFile=/dev/null -o StrictHostKeyChecking=no -o LogLevel=ERROR -o ConnectTimeout=3 martin@192.168.1.57 "DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/\$(id -u)/bus gdbus call --session --dest org.cinnamon.ScreenSaver --object-path /org/cinnamon/ScreenSaver --method org.cinnamon.ScreenSaver.GetActive | grep -q 'true' && echo yes || echo no"
+        || echo yes
+      payload_on: "no"
+      payload_off: "yes"
+      availability: "{{ is_state('binary_sensor.asus_notebook', 'on') }}"
+  - binary_sensor:
+      name: "ASUS Notebook"
+      unique_id: asus_mint_bedrijf_status
+      scan_interval: 30
+      command: "ping -c 1 -W 1 192.168.1.57 > /dev/null && echo ON || echo OFF"
+      payload_on: "ON"
+      payload_off: "OFF"
+
+
+
+
+
+
+
+
+
+
+
+
+  # sync_kiosk_satellite_repo: >
+  #   mkdir -p /config/www/kiosk-satellite &&
+  #   curl -s https://github.com -o /config/www/kiosk-satellite/releases.json &&
+  #   curl -s https://github.com/latest
+  #   | grep "browser_download_url.*\.apk"
+  #   | cut -d '"' -f 4
+  #   | xargs -I {} sh -c 'curl -sL "{}" -o "/config/www/kiosk-satellite/$(basename "{}")"'
+
+
 
 

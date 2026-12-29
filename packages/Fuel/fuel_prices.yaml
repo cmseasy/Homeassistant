@@ -1,0 +1,46 @@
+template:
+  - trigger:
+      - platform: event
+        event_type: state_changed
+    sensor:
+      - name: "Brandstof Trend Tracker"
+        unique_id: brandstof_trend_tracker
+        state: "OK"
+        attributes:
+          trends: >
+            {# 1. Haal de bestaande trends op uit deze sensor #}
+            {% set tracker = states('sensor.brandstof_trend_tracker') %}
+            {% set huidige_trends = state_attr('sensor.brandstof_trend_tracker', 'trends') %}
+            {% set huidige_trends = huidige_trends if huidige_trends is mapping else {} %}
+            
+            {% set event_data = trigger.event.data %}
+            {% set new_s = event_data.new_state %}
+            {% set old_s = event_data.old_state %}
+            
+            {# 2. Controleer of het een geldige ANWB-sensor is #}
+            {% if new_s is not none and new_s.attributes.props is defined 
+                  and new_s.attributes.props.source == 'anwbonderweg' 
+                  and new_s.attributes.EURO95 is defined %}
+              
+              {% set entity_id = event_data.entity_id %}
+              {% set nieuwe_prijs = new_s.attributes.EURO95 | float(0) %}
+              
+              {# Pak de oude prijs uit old_state, anders uit de opgeslagen database #}
+              {% set oude_prijs = old_s.attributes.EURO95 | float(nieuwe_prijs) if old_s is not none and old_s.attributes.EURO95 is defined else (huidige_trends.get(entity_id, {}).get('prijs', nieuwe_prijs) | float(nieuwe_prijs)) %}
+
+              {# 3. Bepaal de trend direct op basis van de laatste update #}
+              {% if nieuwe_prijs > oude_prijs %}
+                {% set richting = 'up' %}
+              {% elif nieuwe_prijs < oude_prijs %}
+                {% set richting = 'down' %}
+              {% else %}
+                {% set richting = 'equal' %}
+              {% endif %}
+
+              {# 4. Update de gegevens voor dit station #}
+              {% set update = {entity_id: {'prijs': nieuwe_prijs, 'richting': richting}} %}
+              {{ dict(huidige_trends, **update) }}
+              
+            {% else %}
+              {{ huidige_trends }}
+            {% endif %}

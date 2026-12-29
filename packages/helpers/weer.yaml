@@ -78,3 +78,5 @@ sensor:
 #      - sensor.ducobox_temperatuur_woonkamer
       - sensor.woonkamer_temperature_2
       - sensor.woonkamer_temperature
+
+

@@ -1,0 +1,102 @@
+# input_number:
+#   marstek_sim_charge_power:
+#     name: "Marstek Sim Charge Power"
+#     min: -2500
+#     max: 2500
+#     step: 1
+#     unit_of_measurement: "W"
+#     mode: box
+#     icon: mdi:battery-arrow-up
+
+#   marstek_sim_discharge_power:
+#     name: "Marstek Sim Discharge Power"
+#     min: -2500
+#     max: 2500
+#     step: 1
+#     unit_of_measurement: "W"
+#     mode: box
+#     icon: mdi:battery-arrow-down
+
+
+
+input_number:
+  dao_marstek_min_soc_einde_opt:
+    name: "DAO Marstek Min SoC Einde Opt"
+    initial: 10
+    min: 10
+    max: 50
+    step: 1
+    unit_of_measurement: "%"
+    mode: box
+    icon: mdi:battery-arrow-down
+
+  dao_marstek_max_soc_einde_opt:
+    name: "DAO Marstek Max SoC Einde Opt"
+    initial: 100
+    min: 51
+    max: 100
+    step: 1
+    unit_of_measurement: "%"
+    mode: box
+    icon: mdi:battery-arrow-up
+
+
+  dao_marstek_set_power_feedin:
+    name: "DAO Marstek Set Power Feedin"
+    min: -2500
+    max: 2500
+    step: 1
+    unit_of_measurement: "W"
+    mode: box
+    icon: mdi:transmission-tower
+
+  dao_marstek_calculates_soc:
+    name: "DAO Marstek Calculated SoC"
+    min: 0
+    max: 100
+    step: 0.1
+    unit_of_measurement: "%"
+    mode: box
+    icon: mdi:calculator
+
+input_select:
+  dao_marstek_mode:
+    name: "DAO Marstek Mode"
+    initial: "normal"
+    options:
+      - "normal"
+      - "charge"
+      - "discharge"
+      - "Normal"
+      - "Force Charge"
+      - "Force Discharge"
+      - "idle"
+      - "grid"
+    icon: mdi:cog-trigger
+
+
+
+input_boolean:
+  marstek_sim_charge_switch:
+    name: "Marstek Sim Charge Switch"
+    icon: mdi:battery-charging-100
+
+  marstek_sim_discharge_switch:
+    name: "Marstek Sim Discharge Switch"
+    icon: mdi:battery-arrow-down
+
+    
+  dao_marstek_balance_grid:
+    name: "DAO Marstek Balance Grid"
+    icon: mdi:scale-balance
+
+input_datetime:
+  dao_marstek_stop:
+    name: "DAO Marstek Stop"
+    has_date: true
+    has_time: true
+    icon: mdi:clock-end
+
+
+
+

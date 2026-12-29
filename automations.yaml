@@ -62,20 +62,8 @@
   alias: Afvalwijzer push
   description: ''
   triggers:
-  - entity_id:
-    - sensor.afvalwijzer_today
-    for:
-      hours: 0
-      minutes: 0
-      seconds: 10
-    trigger: state
-    from:
-    to:
-    - pmd
-    - papier
-    - gft
-    - restafval
-    - kerstbomen
+  - trigger: state
+    entity_id: sensor.afvalwijzer_today
   conditions:
   - condition: not
     conditions:
@@ -88,16 +76,10 @@
     - condition: state
       entity_id: sensor.afvalwijzer_today
       state: geen
-    enabled: false
-  - condition: state
+    enabled: true
+  - condition: numeric_state
     entity_id: sensor.uptime
-    state:
-    - uptime
-    for:
-      hours: 0
-      minutes: 0
-      seconds: 30
-    attribute: device_class
+    above: 30
   actions:
   - data:
       title: Afval
@@ -240,10 +222,6 @@
       action: switch.turn_on
     else:
     - if:
-      - condition: trigger
-        id:
-        - Uit tijdslot
-        enabled: false
       - condition: trigger
         id:
         - tijdstip lamp uit
@@ -451,6 +429,10 @@
     below: 1
   conditions:
   - condition: state
+    entity_id: binary_sensor.adlar_modbus_adlar_modbus_status
+    state:
+    - 'on'
+  - condition: state
     entity_id: switch.adlar_main_switch
     state:
     - 'on'
@@ -584,7 +566,15 @@
     - binary_sensor.adlar_compressor_active
     from:
     to:
-  conditions: []
+  conditions:
+  - condition: state
+    entity_id: binary_sensor.adlar_modbus_adlar_modbus_status
+    state:
+    - 'on'
+  - condition: state
+    entity_id: switch.adlar_main_switch
+    state:
+    - 'on'
   actions:
   - choose:
     - conditions:
@@ -634,7 +624,7 @@
   mode: single
 - id: '1739362408029'
   alias: WP energiemodus selecteren
-  description: Normaal, Eco of Boost.
+  description: Normaal, Silent of Boost.
   triggers:
   - trigger: state
     entity_id:
@@ -649,6 +639,7 @@
   - trigger: time_pattern
     hours: /1
     id: Tijdpatroon
+    enabled: false
   - trigger: numeric_state
     entity_id:
     - sensor.adlar_ambient_temp_t1
@@ -669,11 +660,11 @@
     id: Boven 6
   - trigger: time
     at: '23:00:00'
-    id: Start nacht
+    id: generated-7TrE
     enabled: false
   - trigger: time
     at: 09:00:00
-    id: Start dag
+    id: generated-FLeC
     enabled: false
   - trigger: state
     entity_id:
@@ -682,7 +673,7 @@
     - 'off'
     to:
     - 'on'
-    id: Start nacht
+    id: generated-oLUa
   - trigger: state
     entity_id:
     - binary_sensor.eco_mode_in_de_nacht
@@ -690,8 +681,12 @@
     - 'on'
     to:
     - 'off'
-    id: Start dag
+    id: generated-0UEd
   conditions:
+  - condition: state
+    entity_id: binary_sensor.adlar_modbus_adlar_modbus_status
+    state:
+    - 'on'
   - condition: state
     entity_id: switch.adlar_main_switch
     state:
@@ -763,10 +758,21 @@
       sequence:
       - choose:
         - conditions:
-          - condition: trigger
-            id:
-            - Boven 6
-            - Start nacht
+          - condition: or
+            conditions:
+            - condition: trigger
+              id:
+              - Tijdpatroon
+              enabled: false
+            - condition: trigger
+              id:
+              - Boven 6
+            - condition: trigger
+              id:
+              - generated-7TrE
+            - condition: trigger
+              id:
+              - generated-oLUa
           sequence:
           - action: select.select_option
             metadata: {}
@@ -780,9 +786,17 @@
             conditions:
             - condition: and
               conditions:
-              - condition: trigger
-                id:
-                - Start dag
+              - condition: or
+                conditions:
+                - condition: trigger
+                  id:
+                  - generated-FLeC
+                - condition: trigger
+                  id:
+                  - generated-0UEd
+                - condition: trigger
+                  id:
+                  - Energiemodus verandering
               - condition: numeric_state
                 entity_id: sensor.adlar_ambient_temp_t1
                 below: 5
@@ -835,34 +849,19 @@
       minutes: 0
       seconds: 1
     enabled: true
-  - trigger: time_pattern
-    minutes: /30
-    enabled: false
-  - trigger: state
-    entity_id:
-    - sensor.water_temperature_controlled
-    for:
-      hours: 0
-      minutes: 0
-      seconds: 10
-    enabled: false
-  - trigger: state
-    entity_id:
-    - sensor.smart_thermostat_x_delta_t
-    for:
-      hours: 0
-      minutes: 0
-      seconds: 10
-    enabled: false
   conditions:
   - condition: state
-    entity_id: sensor.adlar_esp_online_sensor
+    entity_id: binary_sensor.adlar_modbus_adlar_modbus_status
     state:
-    - gestart
+    - 'on'
   - condition: state
     entity_id: switch.adlar_main_switch
     state:
     - 'on'
+  - condition: state
+    entity_id: sensor.adlar_esp_online_sensor
+    state:
+    - gestart
   - condition: state
     entity_id: input_select.wp_selecteer_bedrijfsmodus
     state: Auto verwarmen
@@ -980,10 +979,13 @@
               minutes: 10
               seconds: 0
           - condition: state
-            entity_id: sensor.water_temperature_controlled
+            entity_id: binary_sensor.inlettemperatuur_daalt
             state:
             - 'off'
-            enabled: true
+            for:
+              hours: 0
+              minutes: 1
+              seconds: 0
           - condition: not
             conditions:
             - condition: numeric_state
@@ -1045,6 +1047,13 @@
         entity_id: sensor.kamertemperatuur_waardering
         state:
         - Te warm
+        for:
+          hours: 0
+          minutes: 0
+          seconds: 30
+      - condition: state
+        entity_id: sensor.kamertemperatuur_waardering
+        state:
         - Ok
         for:
           hours: 0
@@ -1200,7 +1209,7 @@
             {{ [temp_set - 1, min_set_temp] | max }}
 
             '
-        enabled: true
+        enabled: false
         target:
           entity_id: number.adlar_temp_set_heating
       - action: timer.start
@@ -1209,12 +1218,14 @@
           duration: 00:{{ states('input_number.temperatuurvertraging') | int }}
         target:
           entity_id: timer.wachttijd_temp_set_veranderen
+        enabled: false
       - action: logbook.log
         metadata: {}
         data:
           entity_id: number.adlar_temp_set_heating
           name: Adlar automation
           message: 'WP Auto Verwarmen: optie 2'
+        enabled: false
       alias: Temp set verlagen bij te warm, stijgende kamertemperatuur en compressor
         actief
   mode: single
@@ -1234,6 +1245,10 @@
   conditions:
   - condition: state
     entity_id: binary_sensor.192_168_1_130
+    state:
+    - 'on'
+  - condition: state
+    entity_id: switch.adlar_main_switch
     state:
     - 'on'
   - condition: state
@@ -1423,6 +1438,14 @@
       seconds: 10
   conditions:
   - condition: state
+    entity_id: binary_sensor.adlar_modbus_adlar_modbus_status
+    state:
+    - 'on'
+  - condition: state
+    entity_id: switch.adlar_main_switch
+    state:
+    - 'on'
+  - condition: state
     entity_id: input_select.wp_selecteer_bedrijfsmodus
     state: Auto verwarmen
   - condition: state
@@ -1454,7 +1477,8 @@
     metadata: {}
     data:
       value: "{% set controlled_water_temp = states('sensor.water_temperature_controlled')
-        | float %} \n{{ [ controlled_water_temp -1 , 18] | max }}\n"
+        | float %} \n{% set lowest = states('number.adlar_modbus_p111_heating_lowest_set_temperature')
+        | float %} \n{{ [ controlled_water_temp -1 , lowest ] | max }}\n"
     enabled: true
     target:
       entity_id: number.adlar_temp_set_heating
@@ -1478,7 +1502,15 @@
       hours: 0
       minutes: 0
       seconds: 0
-  conditions: []
+  conditions:
+  - condition: state
+    entity_id: binary_sensor.adlar_modbus_adlar_modbus_status
+    state:
+    - 'on'
+  - condition: state
+    entity_id: switch.adlar_main_switch
+    state:
+    - 'on'
   actions:
   - choose:
     - conditions:
@@ -1523,24 +1555,28 @@
       - condition: state
         entity_id: input_select.wp_selecteer_bedrijfsmodus
         state: Auto (LT8/JAN thermostaat)
+        enabled: false
       sequence:
       - action: switch.turn_on
         metadata: {}
         target:
           entity_id: switch.adlar_main_switch
         data: {}
+        enabled: false
       - action: select.select_option
         metadata: {}
         target:
           entity_id: select.adlar_mode
         data:
           option: Heating
+        enabled: false
       - action: select.select_option
         metadata: {}
         data:
           option: L8
         target:
           entity_id: select.adlar_heating_setting_curve
+        enabled: false
     - conditions:
       - condition: state
         entity_id: input_select.wp_selecteer_bedrijfsmodus
@@ -1569,18 +1605,21 @@
       - condition: state
         entity_id: input_select.wp_selecteer_bedrijfsmodus
         state: Auto warmtecurves
+        enabled: false
       sequence:
       - action: switch.turn_on
         metadata: {}
         target:
           entity_id: switch.adlar_main_switch
         data: {}
+        enabled: false
       - action: select.select_option
         metadata: {}
         target:
           entity_id: select.adlar_mode
         data:
           option: Heating
+        enabled: false
     - conditions:
       - condition: state
         entity_id: input_select.wp_selecteer_bedrijfsmodus
@@ -1610,24 +1649,28 @@
         entity_id: input_select.wp_selecteer_bedrijfsmodus
         state:
         - Auto Homey PID
+        enabled: false
       sequence:
       - action: switch.turn_on
         metadata: {}
         target:
           entity_id: switch.adlar_main_switch
         data: {}
+        enabled: false
       - action: select.select_option
         metadata: {}
         target:
           entity_id: select.adlar_mode
         data:
           option: Heating
+        enabled: false
       - action: select.select_option
         metadata: {}
         data:
           option: 'Off'
         target:
           entity_id: select.adlar_heating_setting_curve
+        enabled: false
   mode: single
 - id: '1751898950379'
   alias: Ducobox WTW bypass modus
@@ -1899,7 +1942,8 @@
   - trigger: state
     entity_id:
     - sensor.bosch_dishwasher_bedrijfsstatus
-    to: Ready
+    to:
+    - finished
     for:
       hours: 0
       minutes: 0
@@ -2011,7 +2055,7 @@
   - condition: numeric_state
     entity_id: climate.smart_thermostat_x
     attribute: temperature
-    above: 20
+    above: 19.5
   - condition: state
     entity_id: binary_sensor.adlar_defrost_running
     state:
@@ -2090,6 +2134,14 @@
       - condition: trigger
         id:
         - kamertemperatuur ok
+      - condition: state
+        entity_id: binary_sensor.adlar_compressor_active
+        state:
+        - 'on'
+        for:
+          hours: 0
+          minutes: 10
+          seconds: 0
       sequence:
       - action: input_number.set_value
         metadata: {}
@@ -2097,24 +2149,25 @@
           value: '{% set current_temp = states(''sensor.water_temperature_controlled'')
             | int %}
 
-            {{ current_temp }}
+            {{ current_temp -1 }}
 
             '
         target:
           entity_id: input_number.wp_berekende_optimale_temp_set
-        enabled: false
+        enabled: true
       - action: logbook.log
         metadata: {}
         data:
           entity_id: input_number.wp_berekende_optimale_temp_set
           name: Adlar automation
           message: 'WP Opt temp set: optie 3'
-        enabled: false
+        enabled: true
       alias: Kamertemperatuur is ok
     - conditions:
       - condition: trigger
         id:
         - kamertemperatuur te warm
+        enabled: true
       sequence:
       - action: input_number.set_value
         metadata: {}
@@ -2127,14 +2180,14 @@
             '
         target:
           entity_id: input_number.wp_berekende_optimale_temp_set
-        enabled: false
+        enabled: true
       - action: logbook.log
         metadata: {}
         data:
           entity_id: input_number.wp_berekende_optimale_temp_set
           name: Adlar automation
           message: 'WP Opt temp set: optie 4'
-        enabled: false
+        enabled: true
       alias: Kamertemperatuur is te warm
   mode: single
 - id: '1762763030484'
@@ -2190,79 +2243,107 @@
         data: {}
   mode: single
 - id: '1763719969937'
-  alias: WP Eco bij defrost
-  description: ''
+  alias: WP Eco bij defrost en oil return
+  description: Zet warmtepomp op Eco tijdens defrost/oil return en gedurende de timer
+    erna
   triggers:
   - trigger: state
     entity_id:
     - binary_sensor.adlar_defrost_running
-    to:
-    - 'off'
-    id: Defrost voorbij
+    - binary_sensor.adlar_system_oil_return
+    from: 'off'
+    to: 'on'
     for:
-      hours: 0
-      minutes: 0
       seconds: 1
-    from:
-    - 'on'
+    id: Proces start
+  - trigger: state
+    entity_id:
+    - binary_sensor.adlar_defrost_running
+    - binary_sensor.adlar_system_oil_return
+    from: 'on'
+    to: 'off'
+    for:
+      seconds: 1
+    id: Proces voorbij
+  - trigger: event
+    event_type: timer.finished
+    event_data:
+      entity_id: timer.tijd_eco_na_defrost
+    id: Wachttijd voorbij
+    enabled: false
   - trigger: state
     entity_id:
     - timer.tijd_eco_na_defrost
-    to:
-    - idle
-    for:
-      hours: 0
-      minutes: 0
-      seconds: 1
     from:
     - active
-  conditions: []
+    to:
+    - idle
+    id: Wachttijd voorbij
+  conditions:
+  - condition: state
+    entity_id: binary_sensor.adlar_modbus_adlar_modbus_status
+    state:
+    - 'on'
+  - condition: state
+    entity_id: switch.adlar_main_switch
+    state:
+    - 'on'
   actions:
-  - if:
-    - condition: trigger
-      id:
-      - Defrost voorbij
-    - condition: numeric_state
-      entity_id: sensor.adlar_ambient_temp_t1
-      above: 5
-    - condition: not
-      conditions:
+  - choose:
+    - conditions:
+      - condition: trigger
+        id: Proces start
       - condition: state
-        entity_id: select.adlar_running_mode
-        state:
-        - Silent
-    then:
-    - action: select.select_option
-      metadata: {}
-      target:
-        entity_id: select.adlar_running_mode
-      data:
-        option: Silent
-    - action: timer.start
-      metadata: {}
-      data: {}
-      target:
-        entity_id:
-        - timer.tijd_eco_na_defrost
-      enabled: true
-    else:
-    - if:
+        entity_id: input_select.wp_selecteer_energiemodus
+        state: Auto
+      sequence:
+      - action: input_select.select_option
+        target:
+          entity_id: input_select.wp_selecteer_energiemodus
+        data:
+          option: Eco
+      - action: timer.start
+        target:
+          entity_id: timer.tijd_eco_na_defrost
+    - conditions:
+      - condition: trigger
+        id: Proces voorbij
+      - condition: state
+        entity_id: binary_sensor.adlar_defrost_running
+        state: 'off'
+      - condition: state
+        entity_id: binary_sensor.adlar_system_oil_return
+        state: 'off'
+      - condition: state
+        entity_id: input_select.wp_selecteer_energiemodus
+        state: Eco
+      sequence:
+      - action: timer.start
+        target:
+          entity_id: timer.tijd_eco_na_defrost
+    - conditions:
+      - condition: trigger
+        id:
+        - Wachttijd voorbij
+      - condition: state
+        entity_id: binary_sensor.adlar_defrost_running
+        state: 'off'
+      - condition: state
+        entity_id: binary_sensor.adlar_system_oil_return
+        state: 'off'
       - condition: state
         entity_id: binary_sensor.eco_mode_in_de_nacht
-        state:
-        - 'off'
+        state: 'off'
       - condition: state
-        entity_id: select.adlar_running_mode
-        state:
-        - Silent
-      then:
-      - action: select.select_option
-        metadata: {}
+        entity_id: input_select.wp_selecteer_energiemodus
+        state: Eco
+      sequence:
+      - action: input_select.select_option
         target:
-          entity_id: select.adlar_running_mode
+          entity_id: input_select.wp_selecteer_energiemodus
         data:
-          option: Standard
-  mode: single
+          option: Auto
+  mode: restart
 - id: '1764318076054'
   alias: 'Wp AV: debouncing bij start waterpomp'
   description: ''
@@ -2361,7 +2442,7 @@
       message: WP debounce waterpomp
   mode: single
 - id: '1767434192463'
-  alias: 'WP AV: wachttijd temp set na defrost'
+  alias: 'WP AV: wachttijd temp set na defrost en oil return'
   description: ''
   triggers:
   - trigger: state
@@ -2372,13 +2453,13 @@
     for:
       hours: 0
       minutes: 0
-      seconds: 1
+      seconds: 0
     from:
     - 'off'
     enabled: true
   - trigger: state
     entity_id:
-    - binary_sensor.adlar_defrost_running
+    - binary_sensor.adlar_system_oil_return
     to:
     - 'off'
     for:
@@ -2388,6 +2469,10 @@
     from:
     - 'on'
   conditions:
+  - condition: state
+    entity_id: binary_sensor.adlar_modbus_adlar_modbus_status
+    state:
+    - 'on'
   - condition: state
     entity_id: switch.adlar_main_switch
     state:
@@ -2481,68 +2566,6 @@
         target:
           entity_id: switch.switch_2
   mode: single
-- id: '1772525913437'
-  alias: WP via Homey PID
-  description: ''
-  triggers:
-  - trigger: state
-    entity_id:
-    - input_select.wp_selecteer_bedrijfsmodus
-    for:
-      hours: 0
-      minutes: 0
-      seconds: 5
-    to:
-    - Auto Homey PID
-    id: Homey PID Aan
-  - trigger: state
-    entity_id:
-    - input_select.wp_selecteer_bedrijfsmodus
-    for:
-      hours: 0
-      minutes: 0
-      seconds: 5
-    id: Homey PID Uit
-    from:
-    - Auto Homey PID
-  conditions: []
-  actions:
-  - choose:
-    - conditions:
-      - condition: trigger
-        id:
-        - Homey PID Aan
-      sequence:
-      - action: homey.trigger_flow
-        metadata: {}
-        data:
-          flow_name: HA Adlar PID aan
-        enabled: false
-      - action: select.select_option
-        metadata: {}
-        target:
-          entity_id: select.adlar_p116_regeling_in_of_outlet
-        data:
-          option: Outlet
-        enabled: false
-    - conditions:
-      - condition: trigger
-        id:
-        - Homey PID Uit
-      sequence:
-      - action: homey.trigger_flow
-        metadata: {}
-        data:
-          flow_name: HA Adlar PID uit
-        enabled: false
-      - action: select.select_option
-        metadata: {}
-        target:
-          entity_id: select.adlar_p116_regeling_in_of_outlet
-        data:
-          option: Inlet
-        enabled: false
-  mode: single
 - id: '1772837374373'
   alias: WP nacht op sluiting 20gr water, geen regeling
   description: ''
@@ -2584,45 +2607,6 @@
       data:
         option: Adlar handbediend
   mode: single
-- id: '1773011502664'
-  alias: WP uit 's  nachts
-  description: ''
-  triggers:
-  - trigger: time_pattern
-    hours: '23'
-    minutes: '45'
-    seconds: '00'
-    id: Nacht
-  - trigger: time_pattern
-    hours: '7'
-    minutes: '55'
-    seconds: '0'
-    id: Dag
-  conditions: []
-  actions:
-  - choose:
-    - conditions:
-      - condition: trigger
-        id:
-        - Nacht
-      - condition: numeric_state
-        entity_id: sensor.adlar_warmtepomp_wp_ambient_temp
-        above: 1
-      sequence:
-      - type: turn_off
-        device_id: 8fe73d3f492bff3665c627a0366203e1
-        entity_id: 5b4cd23b8f07ee081f84f496ae2b4673
-        domain: switch
-    - conditions:
-      - condition: trigger
-        id:
-        - Dag
-      sequence:
-      - type: turn_on
-        device_id: 8fe73d3f492bff3665c627a0366203e1
-        entity_id: 5b4cd23b8f07ee081f84f496ae2b4673
-        domain: switch
-  mode: single
 - id: '1773961754232'
   alias: 'WP AV: stel in temp_set na compressor aanpassing'
   description: ''
@@ -2655,13 +2639,17 @@
     enabled: true
   conditions:
   - condition: state
-    entity_id: input_select.wp_selecteer_bedrijfsmodus
-    state: Auto verwarmen
-    enabled: true
+    entity_id: binary_sensor.adlar_modbus_adlar_modbus_status
+    state:
+    - 'on'
   - condition: state
     entity_id: switch.adlar_main_switch
     state:
     - 'on'
+  - condition: state
+    entity_id: input_select.wp_selecteer_bedrijfsmodus
+    state: Auto verwarmen
+    enabled: true
   - condition: state
     entity_id: binary_sensor.adlar_defrost_running
     state:
@@ -2991,7 +2979,11 @@
       - 'off'
       - heat
     enabled: false
-  conditions: []
+  conditions:
+  - condition: state
+    entity_id: switch.adlar_main_switch
+    state:
+    - 'on'
   actions:
   - choose:
     - conditions:
@@ -3076,34 +3068,6 @@
       data:
         entity_id:
         - switch.schedule_d0765c
-  mode: single
-- id: '1780170185961'
-  alias: WP thermostaat temp set cooling
-  description: ''
-  triggers:
-  - trigger: state
-    entity_id:
-    - number.adlar_temp_set_cooling
-  conditions:
-  - condition: device
-    type: is_on
-    device_id: e1dbf31cc87c6888da7cf7d05276feb9
-    entity_id: 04ec48fb07f7cd9e95add3e27999f017
-    domain: switch
-  - condition: device
-    device_id: e1dbf31cc87c6888da7cf7d05276feb9
-    domain: select
-    entity_id: 662c06362df643eb3d53bf7dbd5ee4a0
-    type: selected_option
-    option: Cooling
-  actions:
-  - action: climate.set_temperature
-    metadata: {}
-    target:
-      entity_id: climate.wp_thermostaat
-    data:
-      temperature: '{{states(''number.adlar_temp_set_cooling'') | float }}'
-    enabled: true
   mode: single
 - id: '1781076221209'
   alias: 'Melding: Systeemlogboek Integratiefout'
@@ -3225,390 +3189,6 @@
         minutes: 5
         seconds: 0
     enabled: false
-  mode: single
-- id: '1782038407657'
-  alias: 'WP koelen: dauwpuntregeling (inlet)'
-  description: WP op inlet
-  triggers:
-  - entity_id:
-    - sensor.dauwpunt_woonkamer
-    for:
-      hours: 0
-      minutes: 0
-      seconds: 1
-    enabled: true
-    from:
-    to:
-    trigger: state
-  - trigger: state
-    entity_id:
-    - sensor.adlar_water_inlet_temp_t6
-    - sensor.adlar_water_outlet_temp_t7
-    for:
-      hours: 0
-      minutes: 0
-      seconds: 1
-    from:
-    to:
-  - trigger: state
-    entity_id:
-    - input_select.wp_selecteer_bedrijfsmodus
-    to:
-    - Auto koelen
-    for:
-      hours: 0
-      minutes: 0
-      seconds: 5
-  - trigger: state
-    entity_id:
-    - timer.wachttijd_temp_set_veranderen
-    from:
-    - active
-    to:
-    - idle
-    for:
-      hours: 0
-      minutes: 0
-      seconds: 5
-  - trigger: state
-    entity_id:
-    - binary_sensor.adlar_compressor_active
-    from:
-    - 'on'
-    to:
-    - 'off'
-    for:
-      hours: 0
-      minutes: 0
-      seconds: 10
-    id: Compressor stopt
-  conditions:
-  - condition: state
-    entity_id: switch.adlar_main_switch
-    state:
-    - 'on'
-  - condition: state
-    entity_id: select.adlar_mode
-    state:
-    - Cooling
-  - condition: state
-    entity_id: select.adlar_cooling_setting_curve
-    state:
-    - 'Off'
-  - condition: state
-    entity_id: timer.wachttijd_koelcurve_veranderen
-    state: idle
-  - condition: numeric_state
-    entity_id: sensor.dauwpunt_woonkamer
-    below: 20
-  - condition: state
-    entity_id: input_select.wp_selecteer_bedrijfsmodus
-    state:
-    - Auto koelen
-  - condition: template
-    value_template: '{{ is_state_attr(''switch.schedule_d94a8d'', ''current_slot'',
-      none) }}'
-  - condition: state
-    entity_id: select.adlar_p116_regeling_in_of_outlet
-    state:
-    - Inlet
-  actions:
-  - choose:
-    - conditions:
-      - condition: numeric_state
-        entity_id: sensor.adlar_water_outlet_temp_t7
-        value_template: '{{ float(state.state)  }}'
-        enabled: true
-        above: sensor.dauwpunt_woonkamer
-      - condition: state
-        entity_id: binary_sensor.adlar_compressor_active
-        state:
-        - 'off'
-      - condition: template
-        value_template: '
-
-          {{ states(''number.adlar_temp_set_cooling'') | int(0) != (states(''sensor.dauwpunt_woonkamer'')
-          | int(0) + 3) }}
-
-
-
-          '
-      - condition: numeric_state
-        entity_id: sensor.kamertemperatuur_gemiddeld
-        above: 23
-      - condition: state
-        entity_id: timer.wachttijd_temp_set_veranderen
-        state:
-        - idle
-      sequence:
-      - alias: Temp set bij start kouderegeling
-        target:
-          entity_id: number.adlar_temp_set_cooling
-        data:
-          value: '{{((states (''sensor.dauwpunt_woonkamer'') | round + 3), 17) | max
-            }}'
-        action: number.set_value
-        enabled: false
-      - action: logbook.log
-        metadata: {}
-        data:
-          name: Adlar automation
-          entity_id: number.adlar_temp_set_cooling
-          message: 'WP kouderegeling dauwpunt optie 1 - Huidige set temperatuur is
-            dauwpunt + 2: {{ states(''number.adlar_temp_set_cooling'') }}'
-        enabled: false
-      - action: timer.start
-        metadata: {}
-        data:
-          duration:
-            hours: 0
-            minutes: 1
-            seconds: 0
-        target:
-          entity_id: timer.wachttijd_temp_set_veranderen
-        enabled: false
-      - alias: Temp set bij start kouderegeling
-        target:
-          entity_id: number.adlar_temp_set_cooling
-        data:
-          value: '{% set current_temp_set = states(''number.adlar_temp_set_cooling'')
-            | int(0) %}
-
-            {% set current_dauwpunt = states (''sensor.dauwpunt_woonkamer'') | int(0)
-            %}
-
-            {{ [current_temp_set - 2, current_dauwpunt + 2] | max }}'
-        action: number.set_value
-        enabled: true
-      - action: logbook.log
-        data:
-          name: Adlar automation
-          message: 'Wp douwpunt regeling: debouncing bij start waterpomp - Huidige
-            set temperatuur -1: {{ states(''number.adlar_temp_set_cooling'') }}'
-          entity_id: number.adlar_temp_set_cooling
-      - wait_for_trigger:
-        - trigger: state
-          entity_id:
-          - binary_sensor.adlar_compressor_active
-          to:
-          - 'on'
-          for:
-            hours: 0
-            minutes: 2
-            seconds: 0
-        timeout:
-          hours: 0
-          minutes: 3
-          seconds: 0
-          milliseconds: 0
-        enabled: true
-      - if:
-        - condition: state
-          entity_id: binary_sensor.adlar_compressor_active
-          state: []
-        then:
-        - alias: Temp set bij start kouderegeling
-          target:
-            entity_id: number.adlar_temp_set_cooling
-          data:
-            value: '{% set current_temp_set = states(''number.adlar_temp_set_cooling'')
-              | int(0) %}
-
-              {{ [current_temp_set + 2, 16] | max }}'
-          action: number.set_value
-          enabled: true
-      - action: timer.start
-        metadata: {}
-        data:
-          duration:
-            hours: 0
-            minutes: 5
-            seconds: 0
-        target:
-          entity_id: timer.wachttijd_temp_set_veranderen
-        enabled: true
-    - conditions:
-      - condition: numeric_state
-        entity_id: sensor.adlar_water_outlet_temp_t7
-        value_template: '{{ float(state.state, 0) - 0 }}'
-        enabled: true
-        below: sensor.dauwpunt_woonkamer
-      - condition: state
-        entity_id: binary_sensor.adlar_compressor_active
-        state:
-        - 'on'
-      - condition: state
-        entity_id: timer.wachttijd_temp_set_veranderen
-        state:
-        - idle
-      sequence:
-      - alias: Temp set bij start kouderegeling
-        target:
-          entity_id: number.adlar_temp_set_cooling
-        data:
-          value: '{% set current_temp_set = states(''number.adlar_temp_set_cooling'')
-            | int(0) %}
-
-            {{ [current_temp_set + 1, 16] | max }}'
-        action: number.set_value
-        enabled: true
-      - action: logbook.log
-        metadata: {}
-        data:
-          name: Adlar automation
-          entity_id: number.adlar_temp_set_cooling
-          message: WP kouderegeling dauwpunt optie 2 - Huidige set temperatuur {{
-            states('number.adlar_temp_set_cooling') }} + 1
-      - action: timer.start
-        metadata: {}
-        target:
-          entity_id: timer.wachttijd_temp_set_veranderen
-        data:
-          duration:
-            hours: 0
-            minutes: 10
-            seconds: 0
-    - conditions:
-      - condition: numeric_state
-        entity_id: sensor.adlar_water_outlet_temp_t7
-        value_template: '{{ float(state.state, 0) - 2 }}'
-        enabled: true
-        above: sensor.dauwpunt_woonkamer
-      - condition: state
-        entity_id: binary_sensor.adlar_compressor_active
-        state:
-        - 'on'
-        for:
-          hours: 0
-          minutes: 5
-          seconds: 0
-      - condition: state
-        entity_id: timer.wachttijd_temp_set_veranderen
-        state:
-        - idle
-      sequence:
-      - alias: Temp set bij start kouderegeling
-        target:
-          entity_id: number.adlar_temp_set_cooling
-        data:
-          value: '{{((states (''number.adlar_temp_set_cooling'') | int(0) - 1), 17)
-            | max }}'
-        action: number.set_value
-        enabled: true
-      - action: logbook.log
-        metadata: {}
-        data:
-          name: Adlar automation
-          entity_id: number.adlar_temp_set_cooling
-          message: WP kouderegeling dauwpunt optie 3 - Huidige set temperatuur {{
-            states('number.adlar_temp_set_cooling') }} - 1
-      - action: timer.start
-        metadata: {}
-        target:
-          entity_id: timer.wachttijd_temp_set_veranderen
-        data:
-          duration:
-            hours: 0
-            minutes: 10
-            seconds: 0
-    - conditions:
-      - condition: numeric_state
-        entity_id: sensor.adlar_water_outlet_temp_t7
-        value_template: '{{ float(state.state)  }}'
-        enabled: true
-        above: sensor.dauwpunt_woonkamer
-      - condition: state
-        entity_id: binary_sensor.adlar_compressor_active
-        state:
-        - 'off'
-        for:
-          hours: 0
-          minutes: 0
-          seconds: 10
-      - condition: template
-        value_template: '
-
-          {{ states(''number.adlar_temp_set_cooling'') | int(0) != (states(''sensor.dauwpunt_woonkamer'')
-          | int(0) + 2) }}
-
-
-
-          '
-      - condition: trigger
-        id:
-        - Compressor stopt
-        enabled: false
-      sequence:
-      - alias: Temp set bij start kouderegeling
-        target:
-          entity_id: number.adlar_temp_set_cooling
-        data:
-          value: '{{((states (''sensor.dauwpunt_woonkamer'') | int(0) + 2), 17) |
-            max }}'
-        action: number.set_value
-        enabled: true
-      - action: logbook.log
-        metadata: {}
-        data:
-          name: Adlar automation
-          entity_id: number.adlar_temp_set_cooling
-          message: WP kouderegeling dauwpunt optie 4 - Temp set in voorbereiding start
-            koelen
-        enabled: true
-      - action: timer.start
-        metadata: {}
-        data:
-          duration: 0:05:00
-        target:
-          entity_id: timer.wachttijd_temp_set_veranderen
-        enabled: false
-    - conditions:
-      - condition: numeric_state
-        entity_id: sensor.adlar_water_outlet_temp_t7
-        value_template: '{{ float(state.state)  }}'
-        enabled: true
-        above: sensor.dauwpunt_woonkamer
-      - condition: state
-        entity_id: binary_sensor.adlar_compressor_active
-        state:
-        - 'on'
-        for:
-          hours: 0
-          minutes: 1
-          seconds: 0
-      - condition: template
-        value_template: '
-
-          {{ states(''number.adlar_temp_set_cooling'') | round != (states(''sensor.dauwpunt_woonkamer'')
-          | round + 3) }}
-
-
-
-          '
-      sequence:
-      - alias: Temp set bij start kouderegeling
-        target:
-          entity_id: number.adlar_temp_set_cooling
-        data:
-          value: '{{((states (''sensor.dauwpunt_woonkamer'') | round + 3), 17) | max
-            }}'
-        action: number.set_value
-        enabled: false
-      - action: logbook.log
-        metadata: {}
-        data:
-          name: Adlar automation
-          entity_id: number.adlar_temp_set_cooling
-          message: 'WP kouderegeling dauwpunt optie 3 - Huidige set temperatuur is
-            dauwpunt + 2: {{ states(''number.adlar_temp_set_cooling'') }}'
-        enabled: false
-      - action: timer.start
-        metadata: {}
-        data:
-          duration: 0:05:00
-        target:
-          entity_id: timer.wachttijd_temp_set_veranderen
-        enabled: false
   mode: single
 - id: '1782771553664'
   alias: Advies ramen en deuren open
@@ -3741,9 +3321,24 @@
     trigger: event
   conditions:
   - condition: state
+    entity_id: binary_sensor.adlar_modbus_adlar_modbus_status
+    state:
+    - 'on'
+  - condition: switch.is_on
+    target:
+      device_id: e1dbf31cc87c6888da7cf7d05276feb9
+    options:
+      behavior: any
+      for: 00:00:00
+    enabled: false
+  - condition: state
     entity_id: select.adlar_mode
     state:
     - Cooling
+  - condition: state
+    entity_id: input_select.jaga_fan_modus
+    state:
+    - Automatisch
   actions:
   - choose:
     - conditions:
@@ -3769,7 +3364,7 @@
           entity_id: timer.jaga_dbh_wachtijd_snelheid_afbouw
       - action: fan.turn_on
         target:
-          entity_id: fan.jaga_dbh_ventilatoren
+          entity_id: fan.jaga_alle_ventilatoren
         data:
           percentage: '{% set t_kamer = states(''sensor.woonkamer_temperature'') |
             float(0) %} {% set t_water = states(''sensor.adlar_water_outlet_temp_t7'')
@@ -3800,7 +3395,7 @@
         then:
         - action: fan.decrease_speed
           target:
-            entity_id: fan.jaga_dbh_ventilatoren
+            entity_id: fan.jaga_alle_ventilatoren
           data:
             percentage_step: 5
         - action: timer.start
@@ -3811,129 +3406,107 @@
         else:
         - action: fan.turn_off
           target:
-            entity_id: fan.jaga_dbh_ventilatoren
+            entity_id: fan.jaga_alle_ventilatoren
         - action: timer.cancel
           target:
             entity_id: timer.jaga_dbh_wachtijd_snelheid_afbouw
     - conditions:
       - condition: or
         conditions:
-        - condition: state
-          entity_id: binary_sensor.adlar_compressor_active
-          state:
-          - 'off'
-          - unavailable
-          - unknown
-          for:
-            hours: 3
-            minutes: 0
-            seconds: 0
+        - condition: or
+          conditions:
+          - condition: state
+            entity_id: binary_sensor.adlar_compressor_active
+            state:
+            - 'off'
+            for:
+              hours: 3
+              minutes: 0
+              seconds: 0
+          - condition: state
+            entity_id: binary_sensor.adlar_compressor_active
+            state:
+            - unavailable
+            for:
+              hours: 3
+              minutes: 0
+              seconds: 0
+          - condition: state
+            entity_id: binary_sensor.adlar_compressor_active
+            state:
+            - unknown
+            for:
+              hours: 3
+              minutes: 0
+              seconds: 0
         - condition: not
           conditions:
           - condition: template
             value_template: '{% set t_kamer = states(''sensor.woonkamer_temperature'')
               | float(0) %}  {% set t_water = states(''sensor.adlar_water_outlet_temp_t7'')
               | float(0) %}  {{ (t_kamer - t_water) > 3 }}'
-      - condition: state
-        entity_id: binary_sensor.wp_pomp_water_flow
-        state:
-        - 'off'
-        - unavailable
-        - unknown
-        for:
-          hours: 3
-          minutes: 0
-          seconds: 0
-        enabled: false
       sequence:
       - action: timer.cancel
         target:
           entity_id: timer.jaga_dbh_wachtijd_snelheid_afbouw
       - action: fan.turn_off
         target:
-          entity_id: fan.jaga_dbh_ventilatoren
+          entity_id: fan.jaga_alle_ventilatoren
   mode: queued
   max: 10
 - id: '1785615883219'
-  alias: 'Jaga verwarmen: fan optimaliseren'
-  description: ''
+  alias: 'WP AV: Jaga verwarmen fan snelheid sturen op Delta T'
+  description: Stuurt Jaga DBH aan in stappen van 5%, max 1x per minuut bijstellen.
+    Direct UIT bij defrost.
   triggers:
+  - entity_id: sensor.smart_thermostat_x_temperatuur
+    trigger: state
+  - entity_id: sensor.smart_thermostat_x_set_temperatuur
+    trigger: state
+  - entity_id: sensor.adlar_water_outlet_temp_t7
+    trigger: state
+  - entity_id: binary_sensor.adlar_defrost_running
+    trigger: state
+  - entity_id: binary_sensor.adlar_system_oil_return
+    trigger: state
+  - entity_id: timer.tijd_eco_na_defrost
+    trigger: state
+  - entity_id: sensor.adlar_compressor_running_frequency
+    trigger: state
+  - entity_id: select.adlar_running_mode
+    trigger: state
+  - entity_id: select.adlar_mode
+    trigger: state
   - trigger: state
     entity_id:
-    - sensor.smart_thermostat_x_set_temperatuur
-    for:
-      hours: 0
-      minutes: 0
-      seconds: 10
-  - trigger: state
-    entity_id: sensor.smart_thermostat_x_temperatuur
-  - trigger: state
-    entity_id:
-    - binary_sensor.adlar_system_oil_return
-    to:
+    - binary_sensor.adlar_compressor_active
+    from:
     - 'on'
-    for:
-      hours: 0
-      minutes: 0
-      seconds: 10
-  - trigger: state
-    entity_id:
-    - binary_sensor.adlar_defrost_running
     to:
-    - 'on'
+    - 'off'
     for:
       hours: 0
-      minutes: 0
-      seconds: 10
+      minutes: 10
+      seconds: 0
   conditions:
   - condition: switch.is_on
     target:
-      entity_id: switch.adlar_main_switch
+      device_id: e1dbf31cc87c6888da7cf7d05276feb9
     options:
       behavior: any
-      for:
-        hours: 0
-        minutes: 0
-        seconds: 10
+      for: 00:00:00
   - condition: state
     entity_id: select.adlar_mode
+    state: Heating
+    enabled: true
+  - condition: state
+    entity_id: input_select.jaga_fan_modus
     state:
-    - Heating
-    for:
-      hours: 0
-      minutes: 0
-      seconds: 10
+    - Automatisch
   actions:
   - if:
-    - condition: numeric_state
-      entity_id: sensor.adlar_water_outlet_temp_t7
-      above: sensor.smart_thermostat_x_temperatuur
-    then:
-    - action: fan.turn_on
-      metadata: {}
-      target:
-        entity_id: fan.jaga_dbh_ventilatoren
-      data: {}
-    - action: fan.set_percentage
-      metadata: {}
-      target:
-        entity_id: fan.jaga_dbh_ventilatoren
-      data:
-        percentage: "{% set setpoint = states('sensor.smart_thermostat_x_set_temperatuur')
-          | float(20) %} {% set current = states('sensor.smart_thermostat_x_temperatuur')
-          | float(20) %} {% set delta = setpoint - current %}\n{% set berekend_percentage
-          = (delta / 1.5 * 100) | round(0) | int %}\n{% if berekend_percentage > 100
-          %}\n  {{ 100 }}\n{% elif berekend_percentage <= 0 %}\n  {{ 0 }}\n{% else
-          %}\n  {{ berekend_percentage }}\n{% endif %}"
-    else:
-    - action: fan.turn_off
-      metadata: {}
-      target:
-        entity_id: fan.jaga_dbh_ventilatoren
-      data: {}
-      enabled: true
-  - choose:
-    - conditions:
+    - condition: or
+      conditions:
       - condition: state
         entity_id: binary_sensor.adlar_defrost_running
         state:
@@ -3942,20 +3515,83 @@
         entity_id: binary_sensor.adlar_system_oil_return
         state:
         - 'on'
-      - condition: timer.is_active
-        target:
-          entity_id: timer.tijd_eco_na_defrost
-        options:
-          for: 00:00:00
-      sequence:
-      - action: fan.turn_off
-        metadata: {}
-        target:
-          entity_id: fan.jaga_dbh_ventilatoren
-        data: {}
-    - conditions: []
-      sequence: []
-  mode: single
+      - condition: state
+        entity_id: timer.tijd_eco_na_defrost
+        state:
+        - active
+        enabled: false
+      - condition: state
+        entity_id: binary_sensor.adlar_compressor_active
+        state:
+        - 'off'
+        for:
+          hours: 0
+          minutes: 10
+          seconds: 0
+      - condition: not
+        conditions:
+        - condition: state
+          entity_id: binary_sensor.adlar_defrost_running
+          state:
+          - 'off'
+          for:
+            hours: 0
+            minutes: 10
+            seconds: 0
+      - condition: not
+        conditions:
+        - condition: state
+          entity_id: binary_sensor.adlar_system_oil_return
+          state:
+          - 'off'
+          for:
+            hours: 0
+            minutes: 10
+            seconds: 0
+    - condition: template
+      value_template: "{{ is_state('binary_sensor.adlar_defrost_running', 'on') or\n
+        \  is_state('binary_sensor.adlar_system_oil_return', 'on') or\n   is_state('timer.tijd_eco_na_defrost',
+        'active') }}"
+      enabled: false
+    then:
+    - action: fan.turn_off
+      target:
+        entity_id: fan.jaga_alle_ventilatoren
+      data: {}
+    else:
+    - action: fan.set_percentage
+      target:
+        entity_id: fan.jaga_alle_ventilatoren
+      data:
+        percentage: '{% set kamer = states(''sensor.smart_thermostat_x_temperatuur'')
+          | float(0) %}
+
+          {% set setpoint = states(''sensor.smart_thermostat_x_set_temperatuur'')
+          | float(0) %}
+
+          {% set freq = states(''sensor.adlar_compressor_running_frequency'') | float(0)
+          %}
+
+          {% set mode = states(''select.adlar_running_mode'') %}
+
+          {% set delta_t = (setpoint - kamer) | round(2) %}
+
+          {% set delta_factor = (delta_t * 100) | round(2) if delta_t > 0 else 0 %}
+
+          {% set compressor_boost = 20 if ((freq > 5 and freq <= 32 and delta_t >
+          0.1 ) or delta_t > 1) else 0 %}
+
+          {% set totaal = delta_factor + compressor_boost %}
+
+          {% set max_snelheid = 45 if mode == ''Silent'' else 100 %}
+
+          {% set boven_begrensd = totaal if totaal < max_snelheid else max_snelheid
+          %}
+
+          {% set begrensd = boven_begrensd if boven_begrensd > 20 else 20 %}
+
+          {{ ((begrensd / 5) | round(0) * 5) | int(20) }}'
+  mode: restart
 - id: '1786053560103'
   alias: DucoBox WTW WC
   description: Ventilatie tijdens en na toilet bezoek
@@ -3989,6 +3625,13 @@
       entity_id: fan.ducobox_ventilatie
     data:
       preset_mode: Manual 2
+    enabled: true
+  - action: fan.set_preset_mode
+    target:
+      entity_id: fan.wonen_ventilatie
+    data:
+      preset_mode: Manual 2
+    enabled: false
   mode: restart
 - id: '1786054365004'
   alias: DucoBox WTW filter notification
@@ -4145,11 +3788,11 @@
     entity_id: input_select.wp_selecteer_bedrijfsmodus
     state:
     - Auto koelen
-  - condition: template
-    value_template: '{{ is_state_attr(''switch.schedule_d94a8d'', ''current_slot'',
-      none) }}'
-    enabled: true
-    alias: Scheduler vrijgave
+  - condition: state
+    entity_id: switch.schedule_koelen
+    state:
+    - none
+    attribute: current_slot
   - condition: state
     entity_id: select.adlar_p116_regeling_in_of_outlet
     state:
@@ -4173,6 +3816,12 @@
         entity_id: switch.schedule_d94a8d
         state:
         - 'on'
+        enabled: false
+      - condition: state
+        entity_id: switch.schedule_koelen
+        state:
+        - 'on'
+        attribute: current_slot
       sequence:
       - repeat:
           while:
@@ -4216,7 +3865,7 @@
           - action: logbook.log
             data:
               name: Adlar automation
-              message: "{% set dauwpunt = states ('sensor.dauwpunt_woonkamer') | float(0)
+              message: "{% set dauwpunt = states('sensor.dauwpunt_woonkamer') | float(0)
                 | round(0,'ceil') %}\n{% set temp_set = states('number.adlar_temp_set_cooling')
                 | int(0) %} \nWp koelen (outlet) 1a: Temp set -1 van {{ temp_set }}
                 naar {{ temp_set -1 }}, dauwpunt = {{ dauwpunt }}\n"
@@ -4258,7 +3907,7 @@
         - action: logbook.log
           data:
             name: Adlar automation
-            message: "{% set dauwpunt = states ('sensor.dauwpunt_woonkamer') | float(0)
+            message: "{% set dauwpunt = states('sensor.dauwpunt_woonkamer') | float(0)
               | round(0,'ceil') %}\n{% set temp_set = states('number.adlar_temp_set_cooling')
               | int(0) %}\nWp koelen (outlet) 1b dauwpunt temp set: van {{ temp_set
               }} naar {{ dauwpunt + 0 }} \n"
@@ -4317,7 +3966,7 @@
         - action: logbook.log
           data:
             name: Adlar automation
-            message: "% set dauwpunt = states ('sensor.dauwpunt_woonkamer') | float(0)
+            message: "{% set dauwpunt = states('sensor.dauwpunt_woonkamer') | float(0)
               | round(0,'ceil') %}\n{% set temp_set = states('number.adlar_temp_set_cooling')
               | int(0) %}\nWp koelen (outlet) 2 temp set: van {{ temp_set }} naar
               {{ dauwpunt + 1 }} \n"
@@ -4477,8 +4126,8 @@
         data:
           value: "{% set delta_t_stop = states('sensor.wp_delta_t_bij_stop') | int(0)
             %}\n{% set p26 = states('sensor.adlar_p26_hysterese_watertemperatuur_start_warmtepomp')
-            | int(0) %}\n{% set dauwpunt = states ('sensor.dauwpunt_woonkamer') |
-            float(0) | round(0,'ceil') %}\n{% set temp_set = states('number.adlar_temp_set_cooling')
+            | int(0) %}\n{% set dauwpunt = states('sensor.dauwpunt_woonkamer') | float(0)
+            | round(0,'ceil') %}\n{% set temp_set = states('number.adlar_temp_set_cooling')
             | int(0) %}\n{% set outlet = states ('sensor.adlar_water_outlet_temp_t7')
             | int(0) %}\n{% set delta_t_aan = states ('sensor.wp_aan_delta_t_temp_set')
             | float(0) | round(0,'ceil') %}\n{# Als het verschil kleiner is dan 0,
@@ -4490,7 +4139,7 @@
       - action: logbook.log
         data:
           name: Adlar automation
-          message: "{% set dauwpunt = states ('sensor.dauwpunt_woonkamer') | float(0)
+          message: "{% set dauwpunt = states('sensor.dauwpunt_woonkamer') | float(0)
             | round(0,'ceil') %}\n{% set temp_set = states('number.adlar_temp_set_cooling')
             | int(0) %}\n{% set outlet = states ('sensor.adlar_water_outlet_temp_t7')
             | int(0) %}\n{% set delta_t_aan = states ('sensor.wp_aan_delta_t_temp_set')
@@ -4520,4 +4169,3227 @@
       title: ESP Probleem
       message: 'De ESP geeft al 5 minuten geen goede updates meer of is offline. Probleem
         bij: {{ trigger.to_state.name }} (Status: {{ trigger.to_state.state }})'
+  mode: single
+- id: '1789253435744'
+  alias: Jaga Ventilator bedieningsmodus
+  description: Regelt de Jaga ventilatoren op basis van de geselecteerde modus
+  triggers:
+  - trigger: state
+    entity_id: input_select.jaga_fan_modus
+  actions:
+  - choose:
+    - conditions:
+      - condition: state
+        entity_id: input_select.jaga_fan_modus
+        state: Hand
+      sequence:
+      - action: fan.set_preset_mode
+        metadata: {}
+        target:
+          entity_id: fan.jaga_alle_ventilatoren
+        data:
+          preset_mode: normal
+      - action: fan.set_percentage
+        metadata: {}
+        target:
+          entity_id: fan.jaga_alle_ventilatoren
+        data:
+          percentage: 0
+    - conditions:
+      - condition: state
+        entity_id: input_select.jaga_fan_modus
+        state: Uit
+      sequence:
+      - action: fan.turn_off
+        target:
+          entity_id: fan.jaga_alle_ventilatoren
+    - conditions:
+      - condition: state
+        entity_id: input_select.jaga_fan_modus
+        state: Automatisch
+      sequence:
+      - action: fan.set_preset_mode
+        metadata: {}
+        target:
+          entity_id: fan.jaga_alle_ventilatoren
+        data:
+          preset_mode: normal
+      - action: fan.set_percentage
+        metadata: {}
+        target:
+          entity_id: fan.jaga_alle_ventilatoren
+        data:
+          percentage: 0
+  mode: single
+- id: '1791043664895'
+  alias: Marstek Venus - Active Cell Balance
+  description: ''
+  use_blueprint:
+    path: omnibattery/marstek_active_balance_blueprint.yaml
+    input:
+      battery_device: 978a397e01d3f622b5c9a6e2cd216b30
+      run_request: input_boolean.marstek_active_cell_balance
+      target_delta_v: 0.06
+      top_zone_voltage_v: 3.45
+- id: '1791044992703'
+  alias: 'Melding: Batterij Celbalans Bewaking bij 100%'
+  description: Controleert de celbalans uitsluitend wanneer de batterij bijna vol
+    is.
+  triggers:
+  - trigger: numeric_state
+    entity_id:
+    - sensor.omnibattery_system_soc
+    above: 99
+    for:
+      minutes: 5
+  conditions:
+  - condition: numeric_state
+    entity_id: sensor.marstek_venus_1_cell_delta
+    above: 100
+  actions:
+  - action: notify.notify
+    data:
+      title: ⚠️ Marstek Cel-onbalans bij Toplading
+      message: 'De batterij is bijna vol ({{ states(''sensor.omnibattery_system_soc'')
+        }}%),  maar de cel-delta is te hoog: {{ states(''sensor.marstek_venus_1_cell_delta'')
+        }}mV.  Start handmatige actieve balancering.'
+    enabled: false
+  - action: notify.mobile_app_gsm_martin
+    metadata: {}
+    data:
+      title: ⚠️ Marstek Cel-onbalans bij Toplading
+      message: 'De batterij is bijna vol ({{ states(''sensor.omnibattery_system_soc'')
+        }}%),  maar de cel-delta is te hoog: {{ states(''sensor.marstek_venus_1_cell_delta'')
+        }}mV.  Start handmatige actieve balancering.'
+  mode: single
+- id: '1791105328830'
+  alias: Omnibatterij regelkwaliteit
+  description: ''
+  triggers:
+  - trigger: state
+    entity_id:
+    - sensor.omnibattery_pd_control_quality
+    from:
+    - stable
+    for:
+      hours: 0
+      minutes: 0
+      seconds: 10
+  conditions: []
+  actions:
+  - action: notify.send_message
+    metadata: {}
+    target:
+      entity_id: notify.gsm_martin
+    data:
+      title: Omnibatterij
+      message: regelkwaliteit
+  mode: single
+- id: '1791280533832'
+  alias: Enphase Token Automatisch Vernieuwen
+  description: Haalt periodiek een nieuw Enphase token op en slaat dit op in de helper.
+  triggers:
+  - trigger: time_pattern
+    hours: /1
+  conditions:
+  - condition: or
+    conditions:
+    - condition: not
+      conditions:
+      - condition: state
+        entity_id: sensor.enphase_bearer_token
+        state:
+        - OK
+    - condition: template
+      value_template: '{{ state_attr(''sensor.enphase_bearer_token'', ''raw_token'')
+        in ['''', ''unknown'', ''unavailable'', ''None'', none] }}
+
+        '
+  actions:
+  - action: homeassistant.update_entity
+    data:
+      entity_id:
+      - sensor.enphase_bearer_token
+  - action: notify.send_message
+    metadata: {}
+    target:
+      entity_id: notify.gsm_martin
+    data:
+      message: Enphase token afwezig, opnieuw opgevraagd
+      title: Enphase
+    enabled: false
+  mode: single
+- id: enphase_retry_empty_token
+  alias: 'Enphase: Herprobeer lege token'
+  description: Herbevraagt de Enphase token om het uur bij een lege status.
+  triggers:
+  - entity_id: sensor.enphase_bearer_token
+    attribute: raw_token
+    trigger: state
+  - trigger: time_pattern
+    hours: '*'
+    minutes: '00'
+    seconds: '00'
+  conditions:
+  - condition: template
+    value_template: '{{ state_attr(''sensor.enphase_bearer_token'', ''raw_token'')
+      in [none, '''', ''unknown'', ''unavailable''] or not (state_attr(''sensor.enphase_bearer_token'',
+      ''raw_token'') | string).startswith(''ey'') }}
+
+
+      '
+  actions:
+  - action: homeassistant.update_entity
+    metadata: {}
+    data:
+      entity_id:
+      - sensor.enphase_bearer_token
+  mode: restart
+- id: '1791300436171'
+  alias: Enphase Token Langer dan 8 uur onveranderd
+  description: Triggert als de sensor al 8 uur lang niet succesvol is bijgewerkt.
+  triggers:
+  - trigger: time_pattern
+    hours: /1
+  conditions:
+  - condition: template
+    value_template: '{{ now() - states.sensor.enphase_bearer_token.last_updated >=
+      timedelta(hours=8) }}
+
+      '
+  actions:
+  - action: homeassistant.update_entity
+    data:
+      entity_id:
+      - sensor.enphase_bearer_token
+  - action: notify.send_message
+    metadata: {}
+    target:
+      entity_id: notify.gsm_martin
+    data:
+      message: Het Enphase token is al 8 uur niet veranderd. Sensor handmatig ververst.
+      title: Enphase Waarschuwing
+    enabled: false
+  mode: single
+- id: '1792139720710'
+  alias: 'Accubeheer: Dynamische uitsluiting warmtepomp'
+  description: Past de uitsluiting van de warmtepomp alleen aan als het doelpercentage
+    wijzigt
+  triggers:
+  - trigger: state
+    entity_id:
+    - sensor.omnibattery_system_soc
+  - trigger: homeassistant
+    event: start
+  conditions: []
+  actions:
+  - choose:
+    - conditions:
+      - condition: numeric_state
+        entity_id: sensor.omnibattery_system_soc
+        below: 40
+      - condition: not
+        conditions:
+        - condition: state
+          entity_id: number.omnibattery_exclusion_pct_0
+          state: '90'
+      sequence:
+      - action: number.set_value
+        target:
+          entity_id: number.omnibattery_exclusion_pct_0
+        data:
+          value: 90
+    - conditions:
+      - condition: numeric_state
+        entity_id: sensor.omnibattery_system_soc
+        above: 39.9
+        below: 70.1
+      - condition: not
+        conditions:
+        - condition: state
+          entity_id: number.omnibattery_exclusion_pct_0
+          state: '50'
+      sequence:
+      - action: number.set_value
+        target:
+          entity_id: number.omnibattery_exclusion_pct_0
+        data:
+          value: 50
+    - conditions:
+      - condition: numeric_state
+        entity_id: sensor.omnibattery_system_soc
+        above: 70
+      - condition: not
+        conditions:
+        - condition: state
+          entity_id: number.omnibattery_exclusion_pct_0
+          state: '20'
+      sequence:
+      - action: number.set_value
+        target:
+          entity_id: number.omnibattery_exclusion_pct_0
+        data:
+          value: 20
+  mode: single
+- id: '1792143340780'
+  alias: 'Accubeheer: Slimme start cel-balanceren (Geavanceerd)'
+  description: Start celbalans op basis van zon, restverbruik, SoC en tijd
+  triggers:
+  - trigger: time
+    at: '11:00:00'
+  conditions:
+  - condition: template
+    value_template: '{{ (as_timestamp(now()) - as_timestamp(states.input_boolean.marstek_active_cell_balance.last_changed))
+      / 86400 >= 21 }}'
+    note: 'Voorwaarde 1: De laatste balancering moet minimaal 21 dagen geleden zijn'
+    enabled: false
+  - condition: numeric_state
+    entity_id: sensor.marstek_venus_1_battery_soc
+    above: 30
+    note: 'Voorwaarde 2: De huidige SoC moet minimaal 30% zijn om diep laden te voorkomen'
+    enabled: false
+  - condition: template
+    value_template: '{% set zon = state_attr(''binary_sensor.omnibattery_predictive_charging_active'',
+      ''remaining_solar_kwh'') | float(0) %} {% set verbruik = state_attr(''binary_sensor.omnibattery_predictive_charging_active'',
+      ''remaining_consumption_kwh'') | float(0) %} {{ zon > verbruik }}'
+    note: 'Voorwaarde 3: Er moet een netto zonne-overschot zijn (Zon > Restverbruik)'
+    enabled: false
+  - condition: template
+    value_template: '{{ state_attr(''binary_sensor.omnibattery_predictive_charging_active'',
+      ''remaining_solar_kwh'') | float(0) >= 4.0 }}'
+    note: 'Voorwaarde 4: Absolute minimum aan resterende zon moet nog steeds 4 kWh
+      zijn'
+    enabled: false
+  actions:
+  - action: input_boolean.turn_on
+    target:
+      entity_id: input_boolean.marstek_active_cell_balance
+  - action: automation.turn_off
+    metadata: {}
+    target:
+      entity_id: automation.accubeheer_slimme_start_cel_balanceren_geavanceerd
+    data:
+      stop_actions: false
+  mode: single
+- id: '1792144419862'
+  alias: 'Accubeheer: 6-uur Veiligheidstimer Celbalans'
+  description: Zet de celbalans geforceerd uit als deze (ook na herstart) langer dan
+    6 uur actief is
+  triggers:
+  - trigger: state
+    entity_id: input_boolean.marstek_active_cell_balance
+    to: 'on'
+    for: 06:00:00
+    note: 'Trigger 1: Activeert zodra de knop 6 uur lang onafgebroken aan staat'
+  - trigger: homeassistant
+    event: start
+    note: 'Trigger 2: Activeert direct zodra Home Assistant opnieuw opstart'
+  conditions:
+  - condition: state
+    entity_id: input_boolean.marstek_active_cell_balance
+    state: 'on'
+    note: 'Voorwaarde 1: De knop moet op dit moment daadwerkelijk aan staan'
+  - condition: template
+    value_template: '{{ (as_timestamp(now()) - as_timestamp(states.input_boolean.marstek_active_cell_balance.last_changed))
+      >= 21600 }}'
+    note: 'Voorwaarde 2: Controleert via de timestamp of de knop écht langer dan 6
+      uur (21.600 seconden) aan staat'
+  actions:
+  - action: input_boolean.turn_off
+    target:
+      entity_id: input_boolean.marstek_active_cell_balance
+    note: 'Actie: Grijpt in en zet de celbalans-knop geforceerd uit om de accu te
+      beschermen'
+  mode: single
+- id: '1792315834674'
+  alias: 'Omnibattery: Voorspellend laden optimalisatie'
+  description: Optimaliseer prijs limieten
+  triggers:
+  - trigger: state
+    entity_id:
+    - sensor.nordpool_kwh_nl_eur_3_095_021
+    for:
+      hours: 0
+      minutes: 0
+      seconds: 10
+  - trigger: homeassistant
+    event: start
+  conditions:
+  - condition: state
+    entity_id: switch.omnibattery_predictive_charging
+    state:
+    - 'on'
+  - condition: template
+    value_template: '{{ states(''sensor.nordpool_kwh_nl_eur_3_095_021'') not in [''unavailable'',
+      ''unknown''] }}'
+  - condition: not
+    conditions:
+    - condition: state
+      entity_id: sensor.nordpool_kwh_nl_eur_3_095_021
+      state:
+      - unavailable
+      - unknown
+      enabled: false
+    enabled: false
+  actions:
+  - action: number.set_value
+    target:
+      entity_id: number.omnibattery_min_arbitrage_margin
+    data:
+      value: "{% set stroomprijs = states('sensor.huidige_elektriciteitsprijs_all_in')
+        | float(0) %} {% set raw_rendement = states('number.omnibattery_round_trip_efficiency')
+        | float(0) %} \n{# Zorg dat het rendement altijd een factor tussen 0 en 1
+        is, ook als er 85 staat #} {% set retourrendement = raw_rendement / 100 if
+        raw_rendement > 1 else raw_rendement %} {% set rendementsverlies = 1 - retourrendement
+        %}  {% set slijtagebuffer = 0.005 %}\n{# Berekening van het pure verlies plus
+        de buffer #}  {% set dynamische_marge = (stroomprijs * rendementsverlies)
+        + slijtagebuffer %}\n{# Zorg dat de marge nooit onder de 0.020 euro zakt voor
+        de veiligheid #}  {% if dynamische_marge < 0.020 %}\n  0.020\n{% else %}\n
+        \ {{ dynamische_marge | round(3) }}\n{% endif %}"
+    enabled: false
+  - action: number.set_value
+    target:
+      entity_id: number.omnibattery_min_arbitrage_margin
+    data:
+      value: "        {# Gebruik het daggemiddelde van Nord Pool indien beschikbaar
+        om avond-afwijkingen op te vangen #}\n        {% set stroomprijs = state_attr('sensor.nordpool_kwh_nl_eur_3_095_021',
+        'average') | float(states('sensor.huidige_elektriciteitsprijs_all_ in') |
+        float(0)) %}\n        {% set raw_rendement = states('number.omnibattery_round_trip_efficiency')
+        | float(0) %} \n\n        {# Zorg dat het rendement altijd een factor tussen
+        0 en 1 is #}\n        {% set retourrendement = raw_rendement / 100 if raw_rendement
+        > 1 else raw_rendement %}\n        {% set rendementsverlies = 1 - retourrendement
+        %} \n        {% set slijtagebuffer = 0.005 %}\n\n        {# Berekening van
+        het pure verlies plus de buffer #} \n        {% set dynamische_marge = (stroomprijs
+        * rendementsverlies) + slijtagebuffer %}\n\n        {# Zorg dat de marge nooit
+        onder de 0.020 euro zakt voor de veiligheid #}\n        {% if dynamische_marge
+        < 0.020 %}\n          0.020\n        {% else %}\n          {{ dynamische_marge
+        | round(3) }}\n        {% endif %}"
+    enabled: false
+  - delay:
+      hours: 0
+      minutes: 0
+      seconds: 15
+      milliseconds: 0
+    enabled: false
+  - action: number.set_value
+    target:
+      entity_id: number.omnibattery_min_arbitrage_margin
+    data:
+      value: "        {# Haal de huidige tijd en alle beschikbare kwartierprijzen
+        veilig op #}\n        {% set nu = now() %}\n        {% set vandaag = state_attr('sensor.nordpool_kwh_nl_eur_3_095_021',
+        'raw_today') %}\n        {% set morgen = state_attr('sensor.nordpool_kwh_nl_eur_3_095_021',
+        'raw_tomorrow') %}\n        \n        {# Zorg dat we altijd met lijsten werken,
+        ook als 'morgen' nog leeg is #}\n        {% set vandaag_lijst = vandaag if
+        vandaag is iterable and vandaag is not string else [] %}\n        {% set morgen_lijst
+        = morgen if morgen is iterable and morgen is not string else [] %}\n        {%
+        set alle_prijzen = vandaag_lijst + morgen_lijst %}\n\n        {# Bereken welk
+        kwartier van de dag het nu is (0 t/m 95) #}\n        {% set huidige_kwartier_index
+        = (nu.hour * 4) + (nu.minute // 15) %}\n        \n        {# Selecteer de
+        komende 96 datapunten (exact 24 uur aan kwartierprijzen) #}\n        {% set
+        komende_kwartierprijzen = alle_prijzen[huidige_kwartier_index : huidige_kwartier_index
+        + 96] | map(attribute='value') | list %}\n\n        {# Bereken het voortschrijdend
+        gemiddelde over de kwartieren #}\n        {% set stroomprijs = komende_kwartierprijzen
+        | average if komende_kwartierprijzen | length > 0 else states('sensor.nordpool_kwh_nl_eur_3_095_021')
+        | float(0) %}\n\n        {# Haal het actuele rendement van de accu op #}\n
+        \       {% set raw_rendement = states('number.omnibattery_round_trip_efficiency')
+        | float(0) %} \n\n        {# Zorg dat het rendement altijd een factor tussen
+        0 en 1 is (bijv. 0.85 in plaats van 85) #}\n        {% set retourrendement
+        = raw_rendement / 100 if raw_rendement > 1 else raw_rendement %}\n        {%
+        set rendementsverlies = 1 - retourrendement %} \n        {% set slijtagebuffer
+        = 0.005 %}\n\n        {# Berekening van de dynamische marge #} \n        {%
+        set dynamische_marge = (stroomprijs * rendementsverlies) + slijtagebuffer
+        %}\n\n        {# Veiligheidsmarge van minimaal € 0,020 #}\n        {% if dynamische_marge
+        < 0.020 %}\n          0.020\n        {% else %}\n          {{ dynamische_marge
+        | round(3) }}\n        {% endif %}"
+    enabled: false
+  - action: number.set_value
+    target:
+      entity_id: number.omnibattery_min_arbitrage_margin
+    data:
+      value: "        {% set nu = now() %}\n        {% set vandaag = state_attr('sensor.nordpool_kwh_nl_eur_3_095_021',
+        'raw_today') %}\n        {% set morgen = state_attr('sensor.nordpool_kwh_nl_eur_3_095_021',
+        'raw_tomorrow') %}\n        \n        {% set vandaag_lijst = vandaag if vandaag
+        is iterable and vandaag is not string else list() %}\n        {% set morgen_lijst
+        = morgen if morgen is iterable and morgen is not string else list() %}\n        {%
+        set alle_prijzen = vandaag_lijst + morgen_lijst %}\n\n        {% set huidige_kwartier_index
+        = (nu.hour * 4) + (nu.minute // 15) %}\n        \n        {# BEREKEN HOEVEEL
+        KWARTIEREN ER DAADWERKELIJK BESCHIKBAAR ZIJN IN DE LIJST #}\n        {% set
+        totaal_beschikbare_kwartieren = (alle_prijzen | length) - huidige_kwartier_index
+        %}\n\n        {# ZONNEVOORSPELLING INTEGRATIE VOOR 4.300 Wp #}\n        {%
+        set zon_morgen = states('sensor.thuis_energy_production_tomorrow') | float(0)
+        %}\n        \n        {# Ideale horizon op basis van de zonvoorspelling #}\n
+        \       {% set berekende_stappen = (96 - (zon_morgen * 5.33)) | int %}\n        {%
+        set ideale_horizon =  [32, [96, berekende_stappen] | min] | max %}\n\n        {#
+        DE WATERDICHTE BEGRENZING: Beperk het venster tot wat er écht bekend is aan
+        prijzen #}\n        {% set venster_stappen = [ideale_horizon, totaal_beschikbare_kwartieren]
+        | min %}\n\n        {# Selecteer de kwartierprijzen binnen dit veilige venster
+        #}\n        {% set komende_kwartierprijzen = alle_prijzen[huidige_kwartier_index
+        : huidige_kwartier_index + venster_stappen] | map(attribute='value') | list
+        %}\n\n        {# Berekening daggemiddelde van de beschikbare horizon #}\n
+        \       {% set stroomprijs = komende_kwartierprijzen | average if komende_kwartierprijzen
+        | length > 0 else states('sensor.nordpool_kwh_nl_eur_3_095_021') | float(0)
+        %}\n        {% set raw_rendement = states('number.omnibattery_round_trip_efficiency')
+        | float(0) %} \n\n        {% set retourrendement = raw_rendement / 100 if
+        raw_rendement > 1 else raw_rendement %}\n        {% set rendementsverlies
+        = 1 - retourrendement %} \n        {% set slijtagebuffer = 0.005 %}\n\n        {%
+        set dynamische_marge = (stroomprijs * rendementsverlies) + slijtagebuffer
+        %}\n\n        {% if dynamische_marge < 0.020 %}\n          0.020\n        {%
+        else %}\n          {{ dynamische_marge | round(3) }}\n        {% endif %}"
+    enabled: false
+  - action: number.set_value
+    target:
+      entity_id: number.omnibattery_min_arbitrage_margin
+    data:
+      value: "{% set nu = now() %} {% set vandaag = state_attr('sensor.nordpool_kwh_nl_eur_3_095_021',
+        'raw_today') %} {% set morgen = state_attr('sensor.nordpool_kwh_nl_eur_3_095_021',
+        'raw_tomorrow') %}\n{% set vandaag_lijst = vandaag if vandaag is iterable
+        and vandaag is not string else [] %} {% set morgen_lijst = morgen if morgen
+        is iterable and morgen is not string else [] %} {% set alle_prijzen = vandaag_lijst
+        + morgen_lijst %}\n{% set huidige_kwartier_index = (nu.hour * 4) + (nu.minute
+        // 15) %} {% set totaal_beschikbare_kwartieren = (alle_prijzen | length) -
+        huidige_kwartier_index %}\n{% if totaal_beschikbare_kwartieren <= 0 %}\n  0.020\n{%
+        else %}\n  {% set forecast_vandaag = state_attr('sensor.thuis_energy_production_today',
+        'wh_period_15m') %}\n  {% set forecast_morgen = state_attr('sensor.thuis_energy_production_tomorrow',
+        'wh_period_15m') %}\n  \n  {# --- 1. DIRECT DE RESOLUTIE VAN DE ZON BEREKENEN
+        --- #}\n  {% set zon_kwartieren_vandaag = (forecast_vandaag.keys() | length)
+        - huidige_kwartier_index if forecast_vandaag is mapping else 0 %}\n  {% set
+        zon_kwartieren_morgen = forecast_morgen.keys() | length if forecast_morgen
+        is mapping else 0 %}\n  {% set totaal_zonne_kwartieren = [0, zon_kwartieren_vandaag]
+        | max + zon_kwartieren_morgen %}\n\n  {# --- 2. DE BRONHORIZON BEGRENZEN OP
+        DE MINSTE DATA --- #}\n  {% set gezamenlijke_horizon = [totaal_zonne_kwartieren,
+        totaal_beschikbare_kwartieren] | min %}\n\n  {% if gezamenlijke_horizon <=
+        0 %}\n    0.020\n  {% else %}\n    {# --- 3. SCOOP DE ZONNE-ENERGIE BINNEN
+        DEZE GEZAMENLIJKE HORIZON --- #}\n    {% set ns_zon = namespace(totaal_wh_horizon=0)
+        %}\n    {% for i in range(gezamenlijke_horizon) %}\n      {% set slot_timestamp
+        = as_timestamp(nu) + (i * 900) %}\n      {% set slot_time = slot_timestamp
+        | as_datetime | as_local %}\n      {% set slot_min = (slot_time.minute / 15)
+        | int * 15 %}\n      {% set slot_string = slot_time.replace(minute=slot_min,
+        second=0, microsecond=0).isoformat() %}\n      \n      {% if forecast_vandaag
+        is mapping and slot_string in forecast_vandaag %}\n        {% set ns_zon.totaal_wh_horizon
+        = ns_zon.totaal_wh_horizon + (forecast_vandaag[slot_string] | float(0)) %}\n
+        \     {% elif forecast_morgen is mapping and slot_string in forecast_morgen
+        %}\n        {% set ns_zon.totaal_wh_horizon = ns_zon.totaal_wh_horizon + (forecast_morgen[slot_string]
+        | float(0)) %}\n      {% endif %}\n    {% endfor %}\n    \n    {% set zon_kwh_horizon
+        = ns_zon.totaal_wh_horizon / 1000 %}\n\n    {# --- 4. DE NIEUWE WISKUNDIG
+        LOGISCHE KRIMPFORMULE --- #}\n    {# Vanaf 15 kWh aan opkomende zon moet de
+        horizon maximaal krimpen naar 8 uur (32 kwartieren) #}\n    {% set max_zon_kwh
+        = 15.0 %}\n    {% set krimp_factor = [1.0, (zon_kwh_horizon / max_zon_kwh)]
+        | min %}\n    \n    {# We berekenen de stappen door lineair te krimpen richting
+        de minimale 32 kwartieren #}\n    {% set berekende_stappen = (gezamenlijke_horizon
+        - (krimp_factor * (gezamenlijke_horizon - 32))) | int %}\n    \n    {# Breng
+        de extra veiligheidsmarges aan #}\n    {% set ideale_horizon = [32, [gezamenlijke_horizon,
+        berekende_stappen] | min] | max %}\n    {% set venster_stappen = [ideale_horizon,
+        gezamenlijke_horizon] | min %}\n\n    {# --- 5. BEREKEN GEMIDDELDE PRIJS BINNEN
+        HET VENSTER --- #}\n    {% set komende_kwartierprijzen = alle_prijzen[huidige_kwartier_index
+        : huidige_kwartier_index + venster_stappen] | map(attribute='value') | list
+        %}\n    {% set stroomprijs = komende_kwartierprijzen | average if komende_kwartierprijzen
+        | length > 0 else states('sensor.nordpool_kwh_nl_eur_3_095_021') | float(0)
+        %}\n\n    {# --- 6. MARGE EN RENDEMENT BEREKENEN --- #}\n    {% set raw_rendement
+        = states('number.omnibattery_round_trip_efficiency') | float(0) %} \n    {%
+        set retourrendement = raw_rendement / 100 if raw_rendement > 1 else raw_rendement
+        %}\n    {% set rendementsverlies = 1 - retourrendement %} \n    {% set slijtagebuffer
+        = 0.005 %}\n\n    {% set dynamische_marge = (stroomprijs * rendementsverlies)
+        + slijtagebuffer %}\n\n    {# --- 7. OUTPUT --- #}\n    {% if dynamische_marge
+        < 0.020 or dynamische_marge is undefined %}\n      0.020\n    {% else %}\n
+        \     {{ dynamische_marge | round(3) }}\n    {% endif %}\n  {% endif %}\n{%
+        endif %}\n"
+    enabled: false
+  - delay:
+      hours: 0
+      minutes: 0
+      seconds: 2
+      milliseconds: 0
+    enabled: false
+  - action: number.set_value
+    target:
+      entity_id: number.omnibattery_min_arbitrage_margin
+    data:
+      value: "{% set nu = now() %} {% set vandaag = state_attr('sensor.nordpool_kwh_nl_eur_3_095_021',
+        'raw_today') %} {% set morgen = state_attr('sensor.nordpool_kwh_nl_eur_3_095_021',
+        'raw_tomorrow') %}\n{% set vandaag_lijst = vandaag if vandaag is iterable
+        and vandaag is not string else [] %} {% set morgen_lijst = morgen if morgen
+        is iterable and morgen is not string else [] %} {% set alle_prijzen = vandaag_lijst
+        + morgen_lijst %}\n{% set huidige_kwartier_index = (nu.hour * 4) + (nu.minute
+        // 15) %} {% set totaal_beschikbare_kwartieren = (alle_prijzen | length) -
+        huidige_kwartier_index %}\n{% if totaal_beschikbare_kwartieren <= 0 %}\n  0.020\n{%
+        else %}\n  {# --- 1. PRIJS-HORIZON BEPALEN OP BASIS VAN DAGLICHT --- #}\n
+        \ {# Overdag: 12 uur (48 kwartieren). 's Avonds/S Nachts: 24 uur (96 kwartieren)
+        #}\n  {% set vaste_prijs_horizon = 48 if is_state('sun.sun', 'above_horizon')
+        else 96 %}\n  \n  {# Begrens de stappen simpelweg op de daadwerkelijk beschikbare
+        Nord Pool prijzen #}\n  {% set venster_stappen = [vaste_prijs_horizon, totaal_beschikbare_kwartieren]
+        | min %}\n\n  {# --- 2. BEREKEN GEMIDDELDE PRIJS BINNEN DIT VENSTER --- #}\n
+        \ {% set komende_kwartierprijzen = alle_prijzen[huidige_kwartier_index : huidige_kwartier_index
+        + venster_stappen] | map(attribute='value') | list %}\n  {% set stroomprijs
+        = komende_kwartierprijzen | average if komende_kwartierprijzen | length >
+        0 else states('sensor.nordpool_kwh_nl_eur_3_095_021') | float(0) %}\n\n  {#
+        --- 3. MARGE EN RENDEMENT BEREKENEN --- #}\n  {% set raw_rendement = states('number.omnibattery_round_trip_efficiency')
+        | float(0) %} \n  {% set retourrendement = raw_rendement / 100 if raw_rendement
+        > 1 else raw_rendement %}\n  {% set rendementsverlies = 1 - retourrendement
+        %} \n  {% set slijtagebuffer = 0.005 %}\n\n  {% set dynamische_marge = stroomprijs
+        %}\n\n  {# --- 4. VEILIGHEIDSLIMIET EN OUTPUT --- #}\n  {% if dynamische_marge
+        < 0.020 or dynamische_marge is undefined %}\n    0.020\n  {% else %}\n    {{
+        dynamische_marge | round(3) }}\n  {% endif %}\n{% endif %}\n"
+    enabled: false
+    note: Berekening gebaseerd op emiddelde 12 uur overdag en 24 uur nacht
+  - action: number.set_value
+    target:
+      entity_id: number.omnibattery_min_arbitrage_margin
+    data:
+      value: "{# 1. Haal de hoogste en laagste prijs van vandaag op uit de Nord Pool
+        sensor attributes #} {% set max_price = state_attr('sensor.nordpool_kwh_nl_eur_3_095_021',
+        'max') | float(0) %} {% set min_price = state_attr('sensor.nordpool_kwh_nl_eur_3_095_021',
+        'min') | float(0) %}\n{# Terugvaloptie via raw_today mochten de directe max/min
+        attributes ontbreken #} {% if max_price == 0 and min_price == 0 %}\n  {% set
+        prijzen = state_attr('sensor.nordpool_kwh_nl_eur_3_095_021', 'raw_today')
+        | map(attribute='value') | list %}\n  {% set max_price = prijzen | max if
+        prijzen | length > 0 else states('sensor.nordpool_kwh_nl_eur_3_095_021') |
+        float(0) %}\n  {% set min_price = prijzen | min if prijzen | length > 0 else
+        states('sensor.nordpool_kwh_nl_eur_3_095_021') | float(0) %}\n{% endif %}\n{#
+        2. Bereken de absolute spread van vandaag #} {% set spread = max_price - min_price
+        %}\n{# 3. Dynamische formule gebaseerd op de spread #} {# Hoe groter de spread,
+        hoe lager en actiever de marge-instelling mag zijn #} \n\n{#% set berekende_marge
+        = 0.0675 - (spread * 0.25) %#}\n {% set berekende_marge = 0.030 + (spread
+        * 0.10) %}\n{# 4. Harde grenzen bewaken voor jouw gewenste 3 tot 5 cent range
+        #} {% if berekende_marge < 0.030 %}\n  0.030\n{% elif berekende_marge > 0.050
+        %}\n  0.050\n{% else %}\n  {{ berekende_marge | round(3) }}\n{% endif %}"
+    note: Berekening gebaseerd op de spread
+    enabled: false
+  - action: number.set_value
+    target:
+      entity_id: number.omnibattery_min_arbitrage_margin
+    data:
+      value: "        {% set nu = now() %}\n        {% set vandaag = state_attr('sensor.nordpool_kwh_nl_eur_3_095_021',
+        'raw_today') %}\n        {% set morgen = state_attr('sensor.nordpool_kwh_nl_eur_3_095_021',
+        'raw_tomorrow') %}\n        \n        {% set vandaag_lijst = vandaag if vandaag
+        is iterable and vandaag is not string else list() %}\n        {% set morgen_lijst
+        = morgen if morgen is iterable and morgen is not string else list() %}\n        {%
+        set alle_prijzen = vandaag_lijst + morgen_lijst %}\n\n        {% set huidige_kwartier_index
+        = (nu.hour * 4) + (nu.minute // 15) %}\n        {% set totaal_beschikbare_kwartieren
+        = (alle_prijzen | length) - huidige_kwartier_index %}\n\n        {% if totaal_beschikbare_kwartieren
+        <= 0 %}\n          0.020\n        {% else %}\n          {# --- 1. PRIJS-HORIZON
+        AFSTEMMEN OP DE MARKTPIEKEN --- #}\n          {# Tussen 06:00 en 19:00 uur
+        (overdag/pieken): 12 uur blik (48 kwartieren) voor strakke focus #}\n          {#
+        Tussen 19:00 en 06:00 uur ('s nachts): 24 uur blik (96 kwartieren) om over
+        de ochtendpiek te kijken #}\n          {% if 6 <= nu.hour < 19 %}\n            {%
+        set vaste_prijs_horizon = 48 %}\n          {% else %}\n            {% set
+        vaste_prijs_horizon = 96 %}\n          {% endif %}\n          \n          {%
+        set venster_stappen = [vaste_prijs_horizon, totaal_beschikbare_kwartieren]
+        | min %}\n\n          {# --- 2. BEREKEN GEMIDDELDE PRIJS BINNEN DIT VENSTER
+        --- #}\n          {% set komende_kwartierprijzen = alle_prijzen[huidige_kwartier_index
+        : huidige_kwartier_index + venster_stappen] | map(attribute='value') | list
+        %}\n          {% set stroomprijs = komende_kwartierprijzen | average if komende_kwartierprijzen
+        | length > 0 else states('sensor.nordpool_kwh_nl_eur_3_095_021') | float(0)
+        %}\n\n          {# --- 3. MARGE EN RENDEMENT BEREKENEN --- #}\n          {%
+        set raw_rendement = states('number.omnibattery_round_trip_efficiency') | float(0)
+        %} \n          {% set retourrendement = raw_rendement / 100 if raw_rendement
+        > 1 else raw_rendement %}\n          {% set rendementsverlies = 1 - retourrendement
+        %} \n          {% set slijtagebuffer = 0.005 %}\n\n          {% set dynamische_marge
+        = (stroomprijs * rendementsverlies) + slijtagebuffer %}\n\n          {# ---
+        4. VEILIGHEIDSLIMIET EN OUTPUT --- #}\n          {% if dynamische_marge <
+        0.025 %}\n            0.025\n          {% elif dynamische_marge > 0.045 %}\n
+        \           0.045\n          {% else %}\n            {{ dynamische_marge |
+        round(3) }}\n          {% endif %}\n        {% endif %}\n"
+    note: Berekening gebaseerd op  een ochtend- en avondpiek in de kwartierprijzen
+    enabled: true
+  - wait_for_trigger:
+    - trigger: state
+      entity_id:
+      - number.omnibattery_min_arbitrage_margin
+      enabled: true
+    timeout:
+      hours: 0
+      minutes: 0
+      seconds: 1
+      milliseconds: 0
+    continue_on_timeout: true
+  - action: button.press
+    target:
+      entity_id: button.omnibattery_reevaluate_dynamic_pricing
+  mode: single
+- id: '1792505107818'
+  alias: 'Batterij: Geforceerd 100% SoC kalibratie na 2 weken (Gecombineerd)'
+  description: Start de kalibratie onvoorwaardelijk na 2 weken en herstelt de werking
+    zodra 100% SoC is bereikt. Herstart-veilig.
+  triggers:
+  - at: 06:00:00
+    id: ochtend_check
+    trigger: time
+  - entity_id: sensor.marstek_venus_1_battery_soc
+    to: '100'
+    id: kalibratie_voltooid
+    trigger: state
+  conditions: []
+  actions:
+  - choose:
+    - conditions:
+      - condition: trigger
+        id: ochtend_check
+      - alias: Controleer via de cell_delta historie of de echte laatste 100% lading
+          langer dan 14 dagen geleden is
+        condition: template
+        value_template: "{% set geschiedenis = state_attr('sensor.marstek_venus_1_cell_delta',
+          'history') %} {% if geschiedenis is iterable and geschiedenis | length >
+          0 %}\n  {% set laatste_100_ts = geschiedenis[0].ts %}\n  {{ (now() - as_datetime(laatste_100_ts)).days
+          >= 14 }}\n{% else %}\n  true\n{% endif %}"
+      - condition: state
+        entity_id: switch.omnibattery_weekly_full_charge_enabled
+        state: 'on'
+      sequence:
+      - alias: Schakel de zonne-vertraging TIJDELIJK uit zodat hij vandaag direct
+          gaat kalibreren
+        target:
+          entity_id: switch.omnibattery_weekly_full_charge_delay
+        action: switch.turn_off
+    - conditions:
+      - condition: trigger
+        id: kalibratie_voltooid
+      - condition: state
+        entity_id: switch.omnibattery_weekly_full_charge_delay
+        state: 'off'
+      sequence:
+      - alias: Schakel de weersafhankelijke vertraging weer in voor de komende weken
+        target:
+          entity_id: switch.omnibattery_weekly_full_charge_delay
+        action: switch.turn_on
+  mode: queued
+  max: 10
+- id: '1793431881916'
+  alias: 'Solcast: Geoptimaliseerde Updates voor Omnibattery (met fallback)'
+  description: Ververst Solcast 5 keer per dag voor Oost-West, controleert of de call
+    is gelukt en doet alleen een herpoging als er nog voldoende API-limiet over is.
+  triggers:
+  - at:
+      entity_id: sensor.sun_next_rising
+      offset: -01:00:00
+    trigger: time
+  - at: '10:10:00'
+    trigger: time
+  - at: '13:30:00'
+    trigger: time
+  - at: '16:30:00'
+    trigger: time
+    enabled: true
+  - at: '22:30:00'
+    trigger: time
+  conditions: []
+  actions:
+  - variables:
+      oude_polled: '{{ states(''sensor.solcast_pv_forecast_api_laatst_geraadpleegd'')
+        }}'
+      oude_used: '{{ states(''sensor.solcast_pv_forecast_api_gebruik'') | int(0) }}'
+  - action: solcast_solar.update_forecasts
+    data: {}
+  - delay:
+      seconds: 15
+  - if:
+    - condition: template
+      value_template: "{% set gebruikt = states('sensor.solcast_pv_forecast_api_gebruik')
+        | int(0) %} {% set limiet = states('sensor.solcast_pv_forecast_api_limiet')
+        | int(10) %} {{ states('sensor.solcast_pv_forecast_api_laatst_geraadpleegd')
+        == oude_polled\n   and gebruikt == oude_used\n   and (gebruikt + 2) <= limiet
+        }}\n"
+    then:
+    - delay:
+        minutes: 5
+    - action: solcast_solar.update_forecasts
+      data: {}
+    - delay:
+        seconds: 15
+  - action: button.press
+    target:
+      entity_id: button.omnibattery_reevaluate_dynamic_pricing
+    data: {}
+  mode: single
+- id: '1793575402978'
+  alias: 'Omnibattery: Flexibele LFP-Balancering (Centrale Variabelen Compleet)'
+  description: Evalueert twee keer per dag op basis van centrale, eenvoudig aanpasbare
+    variabelen
+  triggers:
+  - trigger: time
+    at: 01:00:00
+    id: trigger_nacht
+  - trigger: sun
+    event: sunrise
+    id: trigger_zon
+  conditions:
+  - condition: state
+    entity_id: switch.omnibattery_predictive_charging
+    state: 'on'
+  - condition: numeric_state
+    entity_id: sensor.marstek_venus_1_battery_soc
+    below: 100
+  actions:
+  - variables:
+      wachttijd_deadline: 7
+      extra_zon_dagen: 5
+      minimale_zonvoorspelling_vandaag: 3
+      maximale_kwartierprijs: 0.25
+  - choose:
+    - conditions:
+      - condition: trigger
+        id: trigger_zon
+      - condition: template
+        value_template: '{{ (now() - as_datetime(states(''sensor.marstek_mt1_last_full_charge''),
+          default=now())).days >= wachttijd_deadline and (now() - as_datetime(states(''sensor.marstek_mt1_last_full_charge''),
+          default=now())).days < (wachttijd_deadline + extra_zon_dagen) and states(''sensor.solcast_pv_forecast_resterende_voorspelling_vandaag'')
+          | float(0) >= minimale_zonvoorspelling_vandaag }}'
+      sequence:
+      - action: system_log.write
+        data:
+          message: Omnibattery LFP-Balancering gestart op basis van ZONNEOVERSCHOT
+          level: info
+      - action: number.set_value
+        target:
+          entity_id: number.omnibattery_predictive_min_soc_floor
+        data:
+          value: 100
+    - conditions:
+      - condition: trigger
+        id: trigger_nacht
+      - condition: template
+        value_template: "{% set prices = state_attr('sensor.nordpool_kwh_nl_eur_3_095_021',
+          'raw_today') | map(attribute='value') | list %} {% set ns = namespace(current=0,
+          max=0) %} {% for p in prices %}\n  {% if p <= maximale_kwartierprijs %}\n
+          \   {% set ns.current = ns.current + 1 %}\n    {% if ns.current > ns.max
+          %}\n      {% set ns.max = ns.current %}\n    {% endif %}\n  {% else %}\n
+          \   {% set ns.current = 0 %}\n  {% endif %}\n{% endfor %} {{ (now() - as_datetime(states('sensor.marstek_mt1_last_full_charge'),
+          default=now() - timedelta(days=30))).days >= (wachttijd_deadline + extra_zon_dagen)
+          and states('sensor.solcast_pv_forecast_resterende_voorspelling_vandaag')
+          | float(0) < minimale_zonvoorspelling_vandaag and ns.max >= 11 }}"
+      sequence:
+      - action: system_log.write
+        data:
+          message: Omnibattery LFP-Balancering geforceerd op NETSTROOM; harde deadline
+            overschreden.
+          level: info
+      - action: number.set_value
+        target:
+          entity_id: number.omnibattery_predictive_min_soc_floor
+        data:
+          value: 100
+  - wait_for_trigger:
+    - trigger: state
+      entity_id: sensor.marstek_venus_1_battery_soc
+      to: '100'
+      for:
+        minutes: 30
+    timeout: '23:00:00'
+    continue_on_timeout: true
+  - action: number.set_value
+    target:
+      entity_id: number.omnibattery_predictive_min_soc_floor
+    data:
+      value: '20'
+  mode: single
+- id: '1793617779814'
+  alias: 'Omnibattery: Flexibele LFP-Balancering (20 min 100% Garantie)'
+  description: Start LFP-balancering op zon (dag 10-21), zodra de accu >=75% SOC bereikt
+    met resterende goedkope kwartieren (vanaf dag 7), of gegarandeerd vanaf dag 21.
+    Stopt 30 min voor zonsondergang als de zon tegenvalt. Pauzeert tijdens actieve
+    blueprint-balancering en reset daarna automatisch de teller.
+  triggers:
+  - trigger: time
+    at: 00:10:00
+    id: trigger_nacht
+  - trigger: sun
+    event: sunrise
+    id: trigger_zon
+  - trigger: numeric_state
+    entity_id:
+    - sensor.marstek_venus_1_battery_soc
+    above: 74.9
+    id: trigger_soc_hoog
+    for:
+      hours: 0
+      minutes: 0
+      seconds: 10
+  - trigger: sun
+    event: sunset
+    offset:
+      hours: 0
+      minutes: -30
+      seconds: -10
+    id: trigger_zon_stop
+  - trigger: numeric_state
+    entity_id:
+    - sensor.marstek_venus_1_battery_soc
+    above: 99.5
+    for:
+      hours: 0
+      minutes: 20
+      seconds: 10
+    id: trigger_balans_klaar
+  - trigger: state
+    entity_id:
+    - input_boolean.marstek_active_cell_balance
+    from: 'on'
+    to: 'off'
+    id: trigger_blueprint_klaar
+  conditions:
+  - condition: state
+    entity_id: switch.omnibattery_predictive_charging
+    state: 'on'
+  - condition: state
+    entity_id: input_boolean.marstek_active_cell_balance
+    state: 'off'
+  actions:
+  - alias: Variabelen & Instellingen (Dynamisch op SOC, Capaciteit, Verbruik & Prijs)
+    variables:
+      uitleg_instellingen: 'wachttijd_deadline (10): dagen rust voor zon | extra_zon_dagen
+        (11): wachtdagen op zon (dag 10-21) | min_soc_bijladen (75): vanaf dag 7 aftoppen
+        bij >=75% SOC als er vandaag nog minstens 3 goedkope kwartieren komen'
+      wachttijd_deadline: 7
+      extra_zon_dagen: 7
+      min_soc_bijladen: 75
+      accu_capaciteit: '{{ states(''sensor.marstek_mt1_nominal_capacity'') | float(5.12)
+        }}'
+      gem_dagverbruik: '{{ state_attr(''binary_sensor.omnibattery_predictive_charging_active'',
+        ''daily_avg_consumption_kwh'') | float(9.5) }}'
+      huis_buffer_overdag: '{{ (gem_dagverbruik * 0.45) | round(2) }}'
+      huidige_soc: '{{ states(''sensor.marstek_venus_1_battery_soc'') | float(12)
+        }}'
+      benodigde_zon_vandaag: '{{ (((100 - huidige_soc) / 100 * accu_capaciteit / 0.85)
+        + huis_buffer_overdag) | round(2) }}'
+      solcast_vandaag: '{{ states(''sensor.solcast_pv_forecast_resterende_voorspelling_vandaag'')
+        | float(0) }}'
+      dag_optie: '{{ now().strftime(''%A'') | lower }}'
+      laatste_balans: '{{ states(''input_datetime.laatste_echte_lfp_balancering'')
+        }}'
+      dagen_sinds_balans: '{{ (now() - (as_datetime(laatste_balans, default=now()
+        - timedelta(days=30)) | as_local)).days }}'
+      debug_overzicht: '**Tijdstip:** {{ now().strftime(''%H:%M:%S'') }}
+
+        **Trigger:** `{{ trigger.id }}`
+
+        **Dag optie:** {{ dag_optie }}
+
+
+        **Accu & Verbruik:**
+
+        - Huidige SOC: {{ huidige_soc }}%
+
+        - Accu capaciteit: {{ accu_capaciteit }} kWh
+
+        - Gem. dagverbruik: {{ gem_dagverbruik }} kWh
+
+        - Huis buffer overdag: {{ huis_buffer_overdag }} kWh
+
+
+        **Zon & Balancering:**
+
+        - Solcast vandaag: {{ solcast_vandaag }} kWh
+
+        - Benodigde zon vandaag: {{ benodigde_zon_vandaag }} kWh
+
+        - Laatste balans: {{ laatste_balans }}
+
+        - Dagen sinds balans: {{ dagen_sinds_balans }} dagen
+
+
+        **Vaste Instellingen:**
+
+        - Wachttijd deadline: {{ wachttijd_deadline }} dgn
+
+        - Extra zon dagen: {{ extra_zon_dagen }} dgn
+
+        - Min SOC bijladen: {{ min_soc_bijladen }}%'
+  - choose:
+    - conditions:
+      - condition: trigger
+        id: trigger_zon
+      - condition: template
+        value_template: '{{ dagen_sinds_balans >= wachttijd_deadline and not (dagen_sinds_balans
+          >= (wachttijd_deadline + extra_zon_dagen)) and solcast_vandaag >= benodigde_zon_vandaag
+          }}'
+      sequence:
+      - action: select.select_option
+        target:
+          entity_id: select.omnibattery_weekly_full_charge_day
+        data:
+          option: '{{ dag_optie }}'
+      - action: switch.turn_on
+        target:
+          entity_id: switch.omnibattery_weekly_full_charge_enabled
+      - action: persistent_notification.create
+        data:
+          title: 'LFP Balancering: Gestart op zon'
+          notification_id: lfp_balans_debug
+          message: '**Uitgevoerde actie:** Optie 1 - Balancering gestart op zonne-energie
+            ({{ dag_optie }}).
+
+
+            {{ debug_overzicht }}'
+    - conditions:
+      - condition: trigger
+        id:
+        - trigger_nacht
+        - trigger_soc_hoog
+      - condition: state
+        entity_id: switch.omnibattery_weekly_full_charge_enabled
+        state: 'off'
+      - condition: template
+        value_template: "{% set slots = state_attr('sensor.nordpool_kwh_nl_eur_3_095_021',
+          'raw_today') or [] %} {% set gem_prijs = state_attr('sensor.nordpool_kwh_nl_eur_3_095_021',
+          'average') | float(0) %} {% set nu = now() %} {% set ns = namespace(goedkoop=0)
+          %} {% for s in slots %}\n  {% if s.start is defined and s.value is defined
+          and as_datetime(s.start) >= nu and gem_prijs > 0 and not (s.value >= (gem_prijs
+          * 0.90)) %}\n    {% set ns.goedkoop = ns.goedkoop + 1 %}\n  {% endif %}\n{%
+          endfor %} {{ dagen_sinds_balans >= 7 and huidige_soc >= min_soc_bijladen
+          and not (solcast_vandaag >= benodigde_zon_vandaag) and ns.goedkoop >= 3
+          }}\n"
+      sequence:
+      - action: select.select_option
+        target:
+          entity_id: select.omnibattery_weekly_full_charge_day
+        data:
+          option: '{{ dag_optie }}'
+      - action: switch.turn_on
+        target:
+          entity_id: switch.omnibattery_weekly_full_charge_enabled
+      - action: persistent_notification.create
+        data:
+          title: 'LFP Balancering: Gestart op goedkope kwartieren'
+          notification_id: lfp_balans_debug
+          message: '**Uitgevoerde actie:** Optie 2 - Aftoppen op goedkope kwartieren
+            gestart (SOC >= {{ min_soc_bijladen }}%).
+
+
+            {{ debug_overzicht }}'
+    - conditions:
+      - condition: trigger
+        id: trigger_zon_stop
+      - condition: state
+        entity_id: switch.omnibattery_weekly_full_charge_enabled
+        state: 'on'
+      - condition: numeric_state
+        entity_id: sensor.marstek_venus_1_battery_soc
+        below: 99.5
+      - condition: template
+        value_template: '{{ not (dagen_sinds_balans >= (wachttijd_deadline + extra_zon_dagen))
+          and not (huidige_soc >= min_soc_bijladen) }}'
+      sequence:
+      - action: switch.turn_off
+        target:
+          entity_id: switch.omnibattery_weekly_full_charge_enabled
+      - action: persistent_notification.create
+        data:
+          title: 'LFP Balancering: Gestopt (zon viel tegen)'
+          notification_id: lfp_balans_debug
+          message: '**Uitgevoerde actie:** Optie 3 - Balancering afgebroken 30 min
+            voor zonsondergang (SOC nog onder 99.5%).
+
+
+            {{ debug_overzicht }}'
+    - conditions:
+      - condition: trigger
+        id: trigger_nacht
+      - condition: template
+        value_template: '{{ dagen_sinds_balans >= (wachttijd_deadline + extra_zon_dagen)
+          }}'
+      sequence:
+      - action: select.select_option
+        target:
+          entity_id: select.omnibattery_weekly_full_charge_day
+        data:
+          option: '{{ dag_optie }}'
+      - action: switch.turn_on
+        target:
+          entity_id: switch.omnibattery_weekly_full_charge_enabled
+      - action: persistent_notification.create
+        data:
+          title: 'LFP Balancering: Geforceerd gestart (deadline)'
+          notification_id: lfp_balans_debug
+          message: '**Uitgevoerde actie:** Optie 4 - Gegarandeerde balancering gestart
+            (deadline van {{ wachttijd_deadline + extra_zon_dagen }} dagen bereikt).
+
+
+            {{ debug_overzicht }}'
+    - conditions:
+      - condition: trigger
+        id: trigger_balans_klaar
+      - condition: state
+        entity_id: switch.omnibattery_weekly_full_charge_enabled
+        state: 'on'
+      sequence:
+      - action: input_datetime.set_datetime
+        target:
+          entity_id: input_datetime.laatste_echte_lfp_balancering
+        data:
+          datetime: '{{ now().strftime(''%Y-%m-%d %H:%M:%S'') }}'
+      - action: switch.turn_off
+        target:
+          entity_id: switch.omnibattery_weekly_full_charge_enabled
+      - action: system_log.write
+        data:
+          message: Omnibattery LFP-balancering (20 min op 100%) succesvol voltooid.
+            Datum opgeslagen en accu vrijgegeven voor normaal ontladen.
+          level: info
+      - action: persistent_notification.create
+        data:
+          title: 'LFP Balancering: Succesvol voltooid'
+          notification_id: lfp_balans_debug
+          message: '**Uitgevoerde actie:** Optie 5 - 20 minuten op 100% voltooid.
+            Datum bijgewerkt en accu weer vrijgegeven.
+
+
+            {{ debug_overzicht }}'
+    - conditions:
+      - condition: trigger
+        id: trigger_blueprint_klaar
+      sequence:
+      - action: input_datetime.set_datetime
+        target:
+          entity_id: input_datetime.laatste_echte_lfp_balancering
+        data:
+          datetime: '{{ now().strftime(''%Y-%m-%d %H:%M:%S'') }}'
+      - action: switch.turn_off
+        target:
+          entity_id: switch.omnibattery_weekly_full_charge_enabled
+      - action: system_log.write
+        data:
+          message: Actieve LFP-balancering (blueprint) afgerond. Balansdatum op vandaag
+            gezet en accu vrijgegeven.
+          level: info
+      - action: persistent_notification.create
+        data:
+          title: 'LFP Balancering: Actieve Blueprint Voltooid'
+          notification_id: lfp_balans_debug
+          message: '**Uitgevoerde actie:** Optie 6 - Actieve blueprint-balancering
+            afgerond. Balansdatum op vandaag gezet en accu vrijgegeven.
+
+
+            {{ debug_overzicht }}'
+    default:
+    - action: persistent_notification.create
+      data:
+        title: 'LFP Balancering: Getriggerd (geen actie ondernomen)'
+        notification_id: lfp_balans_debug
+        message: '**Uitgevoerde actie:** Geen. De automatisering is getriggerd door
+          `{{ trigger.id }}`, maar geen van de 6 voorwaarden was waar.
+
+
+          {{ debug_overzicht }}'
+  mode: single
+- id: '1794392427326'
+  alias: Omnibattery - Seizoensgebonden veiligheidsmarge zon
+  description: Past de zonne-veiligheidsmarge van Omnibattery automatisch aan per
+    seizoen (5,15 kWh accu)
+  triggers:
+  - trigger: time
+    at: 00:01:00
+  - trigger: homeassistant
+    event: start
+  conditions:
+  - condition: switch.is_on
+    target:
+      entity_id: switch.omnibattery_predictive_charging
+    options:
+      behavior: any
+      for: 00:00:00
+  actions:
+  - action: number.set_value
+    target:
+      entity_id: number.omnibattery_predictive_safety_margin_pct
+    data:
+      value: "{% set maand = now().month %} {% if maand in [3, 4, 5, 6, 7, 8, 9] %}\n
+        \ 5\n{% else %}\n  10\n{% endif %}\n"
+    enabled: false
+  - action: number.set_value
+    data:
+      value: "{% set maand = now().month %} {% if maand in [3, 4, 5, 6, 7, 8, 9] %}\n
+        \ 0.04\n{% else %}\n  0.00\n{% endif %}\n"
+    target:
+      entity_id: number.omnibattery_negative_injection_threshold
+  mode: single
+- id: '1794416591946'
+  alias: 'Accubeheer: Dynamische uitsluiting warmtepomp (Omnibattery Brein)'
+  description: Gebruikt de accu voor de warmtepomp tijdens piekuren alleen bij voldoende
+    lading (>65%), spaart de accu bij weinig zon voor koken/huisverbruik, en zet uitsluiting
+    op 0% als predictive charging uitstaat.
+  triggers:
+  - trigger: state
+    entity_id:
+    - binary_sensor.omnibattery_discharge_reserve_status
+    - sensor.omnibattery_system_soc
+    - switch.omnibattery_predictive_charging
+  - trigger: homeassistant
+    event: start
+  actions:
+  - choose:
+    - conditions:
+      - condition: state
+        entity_id: switch.omnibattery_predictive_charging
+        state: 'off'
+      - condition: template
+        value_template: '{{ states(''number.omnibattery_exclusion_pct_0'') | float(-1)
+          != 0 }}'
+      sequence:
+      - action: number.set_value
+        target:
+          entity_id: number.omnibattery_exclusion_pct_0
+        data:
+          value: 0
+    - conditions:
+      - condition: state
+        entity_id: switch.omnibattery_predictive_charging
+        state: 'on'
+      - condition: state
+        entity_id: binary_sensor.omnibattery_discharge_reserve_status
+        state: 'on'
+      - condition: template
+        value_template: '{{ states(''number.omnibattery_exclusion_pct_0'') | float(-1)
+          != 100 }}'
+      sequence:
+      - action: number.set_value
+        target:
+          entity_id: number.omnibattery_exclusion_pct_0
+        data:
+          value: 100
+    - conditions:
+      - condition: state
+        entity_id: switch.omnibattery_predictive_charging
+        state: 'on'
+      - condition: state
+        entity_id: binary_sensor.omnibattery_discharge_reserve_status
+        state: 'off'
+      - condition: numeric_state
+        entity_id: sensor.omnibattery_system_soc
+        above: 65
+      - condition: template
+        value_template: '{{ states(''number.omnibattery_exclusion_pct_0'') | float(-1)
+          != 0 }}'
+      sequence:
+      - action: number.set_value
+        target:
+          entity_id: number.omnibattery_exclusion_pct_0
+        data:
+          value: 0
+    - conditions:
+      - condition: state
+        entity_id: switch.omnibattery_predictive_charging
+        state: 'on'
+      - condition: state
+        entity_id: binary_sensor.omnibattery_discharge_reserve_status
+        state: 'off'
+      - condition: numeric_state
+        entity_id: sensor.omnibattery_system_soc
+        above: 35
+        below: 62
+      - condition: template
+        value_template: '{{ states(''number.omnibattery_exclusion_pct_0'') | float(-1)
+          != 80 }}'
+      sequence:
+      - action: number.set_value
+        target:
+          entity_id: number.omnibattery_exclusion_pct_0
+        data:
+          value: 80
+    - conditions:
+      - condition: state
+        entity_id: switch.omnibattery_predictive_charging
+        state: 'on'
+      - condition: state
+        entity_id: binary_sensor.omnibattery_discharge_reserve_status
+        state: 'off'
+      - condition: numeric_state
+        entity_id: sensor.omnibattery_system_soc
+        below: 35
+      - condition: template
+        value_template: '{{ states(''number.omnibattery_exclusion_pct_0'') | float(-1)
+          != 100 }}'
+      sequence:
+      - action: number.set_value
+        target:
+          entity_id: number.omnibattery_exclusion_pct_0
+        data:
+          value: 100
+  mode: single
+- id: '1794825569147'
+  alias: 'Kiosk Satellite: HA Repo bijwerken'
+  description: Houdt de lokale Kiosk Satellite update-map synchroon met GitHub
+  triggers:
+  - entity_id:
+    - update.asus_p027_update
+    from:
+    - 'off'
+    to:
+    - 'on'
+    trigger: state
+  - at: 04:00:00
+    trigger: time
+  actions:
+  - action: shell_command.sync_kiosk_satellite_repo
+  mode: single
+- id: '1795168260916'
+  alias: LPF balancering kopie
+  description: Start LFP-balancering op zon (dag 10-21) op basis van de exact benodigde
+    hoeveelheid zonne-energie om tot 100% te laden (incl. gemiddeld dagverbruik),
+    en stopt 30 min voor zonsondergang als de zon tegenvalt. Vanaf dag 21 laadt hij
+    gegarandeerd in de goedkoopste uren.
+  triggers:
+  - trigger: time
+    at: 00:10:00
+    id: trigger_nacht
+  - trigger: sun
+    event: sunrise
+    id: trigger_zon
+  - trigger: sun
+    event: sunset
+    offset: -00:30:00
+    id: trigger_zon_stop
+  - trigger: numeric_state
+    entity_id: sensor.marstek_venus_1_battery_soc
+    above: 99.5
+    for:
+      minutes: 20
+    id: trigger_balans_klaar
+  conditions:
+  - condition: state
+    entity_id: switch.omnibattery_predictive_charging
+    state: 'on'
+  actions:
+  - alias: Variabelen & Instellingen (Dynamisch op SOC, Capaciteit & Verbruik)
+    variables:
+      uitleg_instellingen: 'wachttijd_deadline (10): dagen rust | extra_zon_dagen
+        (11): wachtdagen op zon (dag 10-21) | huis_buffer_overdag: 45% van het gemiddelde
+        24-uurs huisverbruik (daily_avg_consumption_kwh)'
+      wachttijd_deadline: 10
+      extra_zon_dagen: 11
+      accu_capaciteit: '{{ states(''sensor.marstek_mt1_nominal_capacity'') | float(5.15)
+        }}'
+      gem_dagverbruik: '{{ state_attr(''binary_sensor.omnibattery_predictive_charging_active'',
+        ''daily_avg_consumption_kwh'') | float(9.5) }}'
+      huis_buffer_overdag: '{{ (gem_dagverbruik * 0.45) | round(2) }}'
+      huidige_soc: '{{ states(''sensor.marstek_venus_1_battery_soc'') | float(12)
+        }}'
+      benodigde_zon_vandaag: '{{ (((100 - huidige_soc) / 100 * accu_capaciteit / 0.85)
+        + huis_buffer_overdag) | round(2) }}'
+      dag_optie: '{{ now().strftime(''%A'') | lower }}'
+      laatste_balans: '{{ states(''input_datetime.laatste_echte_lfp_balancering'')
+        }}'
+      dagen_sinds_balans: '{{ (now() - (as_datetime(laatste_balans, default=now()
+        - timedelta(days=30)) | as_local)).days }}'
+  - choose:
+    - conditions:
+      - condition: trigger
+        id: trigger_zon
+      - condition: template
+        value_template: '{{ dagen_sinds_balans >= wachttijd_deadline and not (dagen_sinds_balans
+          >= (wachttijd_deadline + extra_zon_dagen)) and states(''sensor.solcast_pv_forecast_resterende_voorspelling_vandaag'')
+          | float(0) >= benodigde_zon_vandaag }}'
+      sequence:
+      - action: select.select_option
+        target:
+          entity_id: select.omnibattery_weekly_full_charge_day
+        data:
+          option: '{{ dag_optie }}'
+      - action: switch.turn_on
+        target:
+          entity_id: switch.omnibattery_weekly_full_charge_enabled
+    - conditions:
+      - condition: trigger
+        id: trigger_zon_stop
+      - condition: state
+        entity_id: switch.omnibattery_weekly_full_charge_enabled
+        state: 'on'
+      - condition: numeric_state
+        entity_id: sensor.marstek_venus_1_battery_soc
+        below: 99.5
+      - condition: template
+        value_template: '{{ not (dagen_sinds_balans >= (wachttijd_deadline + extra_zon_dagen))
+          }}'
+      sequence:
+      - action: switch.turn_off
+        target:
+          entity_id: switch.omnibattery_weekly_full_charge_enabled
+    - conditions:
+      - condition: trigger
+        id: trigger_nacht
+      - condition: template
+        value_template: '{{ dagen_sinds_balans >= (wachttijd_deadline + extra_zon_dagen)
+          }}'
+      sequence:
+      - action: select.select_option
+        target:
+          entity_id: select.omnibattery_weekly_full_charge_day
+        data:
+          option: '{{ dag_optie }}'
+      - action: switch.turn_on
+        target:
+          entity_id: switch.omnibattery_weekly_full_charge_enabled
+    - conditions:
+      - condition: trigger
+        id: trigger_balans_klaar
+      - condition: state
+        entity_id: switch.omnibattery_weekly_full_charge_enabled
+        state: 'on'
+      sequence:
+      - action: input_datetime.set_datetime
+        target:
+          entity_id: input_datetime.laatste_echte_lfp_balancering
+        data:
+          datetime: '{{ now().strftime(''%Y-%m-%d %H:%M:%S'') }}'
+      - action: switch.turn_off
+        target:
+          entity_id: switch.omnibattery_weekly_full_charge_enabled
+      - action: system_log.write
+        data:
+          message: Omnibattery LFP-balancering (20 min op 100%) succesvol voltooid.
+            Datum opgeslagen en accu vrijgegeven voor normaal ontladen.
+          level: info
+  mode: single
+- id: '1795187473647'
+  alias: 'Enphase: DPEL Terugleveren bij winst, 0W Export bij kosten'
+  description: Schakelt Enphase DPEL Limit tussen 5300 W en 0 W vanaf 1 januari 2027
+  triggers:
+  - trigger: numeric_state
+    entity_id:
+    - sensor.energieleverancier_terugleverprijs
+    above: 0
+    for:
+      seconds: 10
+  - trigger: numeric_state
+    entity_id:
+    - sensor.energieleverancier_terugleverprijs
+    below: 0
+    for:
+      seconds: 10
+  - trigger: homeassistant
+    event: start
+  - trigger: state
+    entity_id:
+    - number.zolder_envoy_dpel_limit
+    from:
+    - unavailable
+    - unknown
+    for:
+      seconds: 10
+  - trigger: time
+    at: 00:01:00
+  conditions:
+  - condition: template
+    value_template: '{{ now().year >= 2027 }}'
+  actions:
+  - choose:
+    - conditions:
+      - condition: numeric_state
+        entity_id: sensor.energieleverancier_terugleverprijs
+        below: 0
+      - condition: template
+        value_template: '{{ states(''number.zolder_envoy_dpel_limit'') | float(5300)
+          != 0 }}'
+      sequence:
+      - action: number.set_value
+        target:
+          entity_id: number.zolder_envoy_dpel_limit
+        data:
+          value: 0
+    - conditions:
+      - condition: template
+        value_template: '{{ states(''sensor.energieleverancier_terugleverprijs'')
+          | float(-1) >= 0 }}'
+      - condition: template
+        value_template: '{{ states(''number.zolder_envoy_dpel_limit'') | float(0)
+          != 5300 }}'
+      sequence:
+      - action: number.set_value
+        target:
+          entity_id: number.zolder_envoy_dpel_limit
+        data:
+          value: 5300
+  mode: single
+- id: '1795957927838'
+  alias: 'Omnibattery: Actieve Kalibratie (12% Ontladen + Goedkoopste Laadblok)'
+  description: 'Voert een volledige kalibratiecyclus uit bij ''letop'': ontlaadt de
+    batterij eerst handmatig naar 12% SOC vlak voor het goedkoopste aaneengesloten
+    laadblok, start daarna de active-balance blueprint en werkt na afloop de balansdatum
+    en het rapport bij.'
+  triggers:
+  - trigger: time_pattern
+    minutes: /15
+    id: trigger_kwartier
+  - trigger: state
+    entity_id:
+    - sensor.marstek_mt1_soc_health
+    to: letop
+    id: trigger_letop
+  - trigger: numeric_state
+    entity_id:
+    - sensor.marstek_venus_1_battery_soc
+    below: 12.5
+    id: trigger_soc_leeg
+  - trigger: state
+    entity_id:
+    - input_boolean.marstek_active_cell_balance
+    from: 'on'
+    to: 'off'
+    id: trigger_blueprint_klaar
+  conditions:
+  - condition: state
+    entity_id: switch.omnibattery_predictive_charging
+    state: 'on'
+  actions:
+  - choose:
+    - conditions:
+      - condition: trigger
+        id: trigger_blueprint_klaar
+      sequence:
+      - delay:
+          seconds: 10
+      - action: input_datetime.set_datetime
+        target:
+          entity_id: input_datetime.laatste_echte_lfp_balancering
+        data:
+          datetime: '{{ now().strftime(''%Y-%m-%d %H:%M:%S'') }}'
+      - action: switch.turn_off
+        target:
+          entity_id: switch.omnibattery_weekly_full_charge_enabled
+      - action: system_log.write
+        data:
+          message: Volledige LFP-kalibratie (12% -> 100% blueprint) afgerond. Balansdatum
+            op vandaag gezet en accu vrijgegeven.
+          level: info
+      - action: persistent_notification.create
+        data:
+          title: 'Actieve Kalibratie: Succesvol Voltooid'
+          notification_id: lfp_active_balance_start
+          message: '{% set start_tijd = trigger.from_state.last_changed | as_local
+            %} {% set duur_min = ((now() - start_tijd).total_seconds() / 60) | round(0)
+            | int %} **Status:** Volledige kalibratie afgerond en balansdatum bijgewerkt
+            naar vandaag.
+
+            **Tijdsoverzicht Kalibratie:** - **Blueprint gestart:** {{ start_tijd.strftime(''%d-%m
+            %H:%M'') }} - **Afgerond op:** {{ now().strftime(''%d-%m %H:%M'') }} -
+            **Laad- & balanceerduur:** {{ duur_min // 60 }} uur en {{ duur_min % 60
+            }} min
+
+            **Resultaat Batterij:** - **Nieuwe SOC:** {{ states(''sensor.marstek_venus_1_battery_soc'')
+            }}% - **Status SOC-meter:** {{ states(''sensor.marstek_mt1_soc_health'')
+            }} (afwijking: {{ state_attr(''sensor.marstek_mt1_soc_health'', ''last_deviation'')
+            }}%)'
+    - conditions:
+      - condition: state
+        entity_id: input_boolean.marstek_active_cell_balance
+        state: 'off'
+      - condition: state
+        entity_id: sensor.marstek_mt1_soc_health
+        state: letop
+      sequence:
+      - alias: Bereken ontlaad- en laadtijden en zoek goedkoopste blok
+        variables:
+          doel_min_soc: 12
+          max_ontlaad_watt: '{{ states(''number.marstek_venus_1_max_discharge_power'')
+            | float(800) }}'
+          max_laad_watt: '{{ states(''number.marstek_venus_1_max_charge_power'') |
+            float(2500) }}'
+          accu_capaciteit: '{{ states(''sensor.marstek_mt1_nominal_capacity'') | float(5.12)
+            }}'
+          huidige_soc: '{{ states(''sensor.marstek_venus_1_battery_soc'') | float(50)
+            }}'
+          te_ontladen_kwh: '{{ [0, ((huidige_soc - doel_min_soc) / 100) * accu_capaciteit]
+            | max }}'
+          ontlaad_minuten: "{% if te_ontladen_kwh > 0 %}\n  {{ ((te_ontladen_kwh /
+            (max_ontlaad_watt / 1000)) * 60 + 15) | round(0) | int }}\n{% else %}\n
+            \ 0\n{% endif %}"
+          te_laden_kwh: '{{ ((100 - doel_min_soc) / 100) * accu_capaciteit }}'
+          laad_uren: '{{ (te_laden_kwh / 0.90) / (max_laad_watt / 1000) + 0.5 }}'
+          laad_kwartieren: '{{ [1, (laad_uren * 4) | round(0, ''ceil'') | int] | max
+            }}'
+          beste_laad_start: "{% set vandaag = state_attr('sensor.nordpool_kwh_nl_eur_4_095_021',
+            'raw_today') or [] %} {% set morgen = state_attr('sensor.nordpool_kwh_nl_eur_4_095_021',
+            'raw_tomorrow') or [] %} {% set alle_slots = vandaag + morgen %} {% set
+            nu = now() %} {% set ns = namespace(toekomst=[]) %} {% for s in alle_slots
+            %}\n  {% if s.start is defined and s.value is defined and as_datetime(s.start)
+            >= nu %}\n    {% set ns.toekomst = ns.toekomst + [s] %}\n  {% endif %}\n{%
+            endfor %} {% set n = ns.toekomst | length %} {% set k = laad_kwartieren
+            %} {% if n >= k and k > 0 %}\n  {% set best = namespace(som=999999.0,
+            start='') %}\n  {% for i in range(0, n - k + 1) %}\n    {% set blok =
+            ns.toekomst[i : i + k] %}\n    {% set som = blok | map(attribute='value')
+            | sum %}\n    {% if som < best.som %}\n      {% set best.som = som %}\n
+            \     {% set best.start = blok[0].start %}\n    {% endif %}\n  {% endfor
+            %}\n  {{ best.start }}\n{% else %}\n  none\n{% endif %}\n"
+          ideale_start_ontladen: "{% if beste_laad_start != 'none' and beste_laad_start
+            != '' %}\n  {{ (as_datetime(beste_laad_start) - timedelta(minutes=ontlaad_minuten)).isoformat()
+            }}\n{% else %}\n  none\n{% endif %}\n"
+          force_opties: '{{ state_attr(''select.marstek_venus_1_force_mode'', ''options'')
+            or [] }}'
+          optie_ontladen: '{{ ''Discharge'' if ''Discharge'' in force_opties else
+            ''discharge'' }}'
+          optie_neutraal: '{{ ''None'' if ''None'' in force_opties else ''stop'' if
+            ''stop'' in force_opties else ''none'' }}'
+          planning_overzicht: '**Huidige SOC:** {{ huidige_soc }}% (nog {{ te_ontladen_kwh
+            | round(2) }} kWh tot {{ doel_min_soc }}%)
+
+            **Geschatte ontlaadtijd:** ~{{ ontlaad_minuten }} min (op {{ max_ontlaad_watt
+            | int }} W)
+
+            **Benodigde laadtijd:** {{ laad_kwartieren }} kwartieren (op {{ max_laad_watt
+            | int }} W)
+
+            **Ideale start ontladen:** {{ as_datetime(ideale_start_ontladen).strftime(''%d-%m
+            %H:%M'') if ideale_start_ontladen != ''none'' else ''Onbekend'' }}
+
+            **Start goedkoopste laadblok:** {{ as_datetime(beste_laad_start).strftime(''%d-%m
+            %H:%M'') if beste_laad_start != ''none'' else ''Onbekend'' }}'
+      - choose:
+        - conditions:
+          - condition: template
+            value_template: "{% if beste_laad_start != 'none' and beste_laad_start
+              != '' %}\n  {% set laad_dt = as_datetime(beste_laad_start) %}\n  {%
+              set ontlaad_dt = as_datetime(ideale_start_ontladen) %}\n  {{ (huidige_soc
+              <= (doel_min_soc + 0.5) and now() >= ontlaad_dt) or now() >= laad_dt
+              }}\n{% else %}\n  false\n{% endif %}\n"
+          sequence:
+          - action: number.set_value
+            target:
+              entity_id: number.marstek_venus_1_set_discharge_power
+            data:
+              value: 0
+          - action: select.select_option
+            target:
+              entity_id: select.marstek_venus_1_force_mode
+            data:
+              option: '{{ optie_neutraal }}'
+          - action: switch.turn_off
+            target:
+              entity_id: switch.marstek_venus_1_battery_manual_mode
+          - delay:
+              seconds: 3
+          - action: input_boolean.turn_on
+            target:
+              entity_id: input_boolean.marstek_active_cell_balance
+          - action: persistent_notification.create
+            data:
+              title: 'Actieve Kalibratie: Fase 2 Gestart (Laden & Balanceren)'
+              notification_id: lfp_active_balance_start
+              message: '**Status:** Accu is op {{ huidige_soc }}% SOC. Handmatig ontladen
+                is gestopt en de blueprint is gestart om naar 100% te laden en balanceren.
+
+
+                {{ planning_overzicht }}'
+        - conditions:
+          - condition: template
+            value_template: "{% if ideale_start_ontladen != 'none' %}\n  {% set ontlaad_dt
+              = as_datetime(ideale_start_ontladen) %}\n  {{ now() >= ontlaad_dt and
+              huidige_soc > (doel_min_soc + 0.5) }}\n{% else %}\n  false\n{% endif
+              %}\n"
+          sequence:
+          - action: switch.turn_on
+            target:
+              entity_id: switch.marstek_venus_1_battery_manual_mode
+          - action: number.set_value
+            target:
+              entity_id: number.marstek_venus_1_set_charge_power
+            data:
+              value: 0
+          - action: number.set_value
+            target:
+              entity_id: number.marstek_venus_1_set_discharge_power
+            data:
+              value: '{{ max_ontlaad_watt | int }}'
+          - action: select.select_option
+            target:
+              entity_id: select.marstek_venus_1_force_mode
+            data:
+              option: '{{ optie_ontladen }}'
+          - action: persistent_notification.create
+            data:
+              title: 'Actieve Kalibratie: Fase 1 Gestart (Ontladen naar 12%)'
+              notification_id: lfp_active_balance_start
+              message: '**Status:** Handmatig ontladen op {{ max_ontlaad_watt | int
+                }} W is gestart totdat de accu 12% SOC bereikt. Daarna neemt de blueprint
+                het over.
+
+
+                {{ planning_overzicht }}'
+        default:
+        - action: persistent_notification.create
+          data:
+            title: 'Actieve Kalibratie: Gepland (wacht op starttijd)'
+            notification_id: lfp_active_balance_start
+            message: '**Status:** Wachtstand (gecontroleerd om {{ now().strftime(''%H:%M'')
+              }}). `sensor.marstek_mt1_soc_health` staat op `letop`.
+
+
+              {{ planning_overzicht }}'
+  mode: single
+- id: '1795986891439'
+  alias: Marstek Venus V3 - Laadvermogen op basis van temperatuur
+  description: 'Stelt in rust (> 2 min) een realistisch verwacht laadvermogen in voor
+    de Omnibattery-planning op basis van celtemperatuur. Zet het limiet direct op
+    2500W zodra Omnibattery actief laadt, zodat het BMS van de Marstek zelf de maximale
+    veilige laadsnelheid bepaalt.
+
+    PAS OP: Alleen gebruiken bij een vast ingestelde max_charge_power van 2500W, gebruik
+    bij een 800W systeem is gevaarlijk!'
+  triggers:
+  - trigger: time_pattern
+    minutes: /5
+  - trigger: homeassistant
+    event: start
+  - trigger: numeric_state
+    entity_id: sensor.omnibattery_system_charge_power
+    above: 0
+  conditions:
+  - condition: template
+    value_template: "{{ is_number(states('sensor.marstek_venus_1_internal_temperature'))
+      and\n   is_number(states('number.marstek_venus_1_max_charge_power')) and\n   is_number(states('sensor.marstek_venus_1_battery_power'))
+      and\n   is_number(states('sensor.omnibattery_system_charge_power')) }}"
+  actions:
+  - variables:
+      temp: '{{ states(''sensor.marstek_venus_1_internal_temperature'') | float(15)
+        }}'
+      huidig_ingesteld: '{{ states(''number.marstek_venus_1_max_charge_power'') |
+        int(0) }}'
+      ob_laadt: '{{ states(''sensor.omnibattery_system_charge_power'') | float(0)
+        > 0 }}'
+      laadt: "{{ states('sensor.marstek_venus_1_battery_power') | float(0) < -50 or\n
+        \  (as_timestamp(now()) - as_timestamp(states.sensor.marstek_venus_1_battery_power.last_changed))
+        < 120 }}"
+      doel_watt: "{% if ob_laadt %}\n  2500\n{% elif temp < 2 or (temp < 4 and huidig_ingesteld
+        <= 250) %}\n  250\n{% elif temp < 6 or (temp < 8 and huidig_ingesteld <= 500)
+        %}\n  500\n{% elif temp < 12 or (temp < 14 and huidig_ingesteld <= 800) %}\n
+        \ 800\n{% elif temp < 18 or (temp < 20 and huidig_ingesteld <= 1650) %}\n
+        \ 1650\n{% else %}\n  2500\n{% endif %}"
+  - condition: template
+    value_template: '{{ (ob_laadt or not laadt) and (doel_watt | int != huidig_ingesteld
+      | int) }}'
+  - action: number.set_value
+    target:
+      entity_id: number.marstek_venus_1_max_charge_power
+    data:
+      value: '{{ doel_watt | int }}'
+  mode: single
+- id: '1796118484788'
+  alias: Marstek Venus 1 - Slimme Vorst- & Laadoptimalisatie (met Voorverwarmen)
+  description: Start 90 minuten vóór een gepland Omnibattery-laadslot met voorverwarmen
+    via de back-up functie bij echte kou (< 12°C) tot de accu 15°C bereikt of het
+    laden begint.
+  triggers:
+  - trigger: numeric_state
+    entity_id: sensor.marstek_venus_1_internal_temperature
+    below: 12
+    for:
+      minutes: 2
+    id: te_koud
+  - trigger: numeric_state
+    entity_id: sensor.marstek_venus_1_internal_temperature
+    above: 15
+    for:
+      minutes: 2
+    id: warm_genoeg
+  - trigger: numeric_state
+    entity_id: sensor.marstek_venus_1_battery_power
+    below: -50
+    for:
+      seconds: 30
+    id: laden_gestart
+  - trigger: state
+    entity_id: binary_sensor.marstek_laad_of_voorverwarmvenster
+    to: 'on'
+    for:
+      minutes: 1
+    id: venster_gestart
+  - trigger: state
+    entity_id: binary_sensor.marstek_laad_of_voorverwarmvenster
+    to: 'off'
+    for:
+      minutes: 3
+    id: venster_gestopt
+  - trigger: numeric_state
+    entity_id: sensor.marstek_venus_1_battery_soc
+    below: 14
+    id: batterij_laag
+  - trigger: numeric_state
+    entity_id: sensor.marstek_venus_1_battery_soc
+    above: 17
+    for:
+      minutes: 2
+    id: genoeg_lading
+  - trigger: state
+    entity_id:
+    - sensor.marstek_venus_1_internal_temperature
+    - sensor.marstek_venus_1_battery_soc
+    - binary_sensor.marstek_laad_of_voorverwarmvenster
+    from:
+    - unavailable
+    - unknown
+    for:
+      minutes: 1
+    id: sensor_herstel
+  - trigger: homeassistant
+    event: start
+    id: ha_herstart
+  conditions:
+  - condition: template
+    value_template: "{{ has_value('sensor.marstek_venus_1_internal_temperature') and\n
+      \  has_value('sensor.marstek_venus_1_battery_soc') and\n   has_value('binary_sensor.marstek_laad_of_voorverwarmvenster')
+      and\n   has_value('number.marstek_venus_1_max_charge_power') and\n   has_value('sensor.marstek_venus_1_battery_power')
+      }}"
+  actions:
+  - if:
+    - condition: trigger
+      id: ha_herstart
+    then:
+    - delay:
+        minutes: 1
+  - choose:
+    - conditions:
+      - condition: trigger
+        id:
+        - te_koud
+        - venster_gestart
+        - genoeg_lading
+        - ha_herstart
+        - sensor_herstel
+      - condition: state
+        entity_id: binary_sensor.marstek_laad_of_voorverwarmvenster
+        state: 'on'
+      - condition: numeric_state
+        entity_id: sensor.marstek_venus_1_battery_soc
+        above: 17
+      - condition: state
+        entity_id: switch.marstek_venus_1_backup_function
+        state: 'off'
+      - condition: numeric_state
+        entity_id: sensor.marstek_venus_1_internal_temperature
+        below: 12
+      - condition: numeric_state
+        entity_id: number.marstek_venus_1_max_charge_power
+        below: 1650
+      - condition: numeric_state
+        entity_id: sensor.marstek_venus_1_battery_power
+        above: -50
+      sequence:
+      - action: input_boolean.turn_on
+        target:
+          entity_id: input_boolean.marstek_vorstbeveiliging_actief
+      - action: switch.turn_on
+        target:
+          entity_id: switch.marstek_venus_1_backup_function
+    - conditions:
+      - condition: state
+        entity_id: input_boolean.marstek_vorstbeveiliging_actief
+        state: 'on'
+      - condition: or
+        conditions:
+        - condition: trigger
+          id:
+          - warm_genoeg
+          - laden_gestart
+          - venster_gestopt
+          - batterij_laag
+        - condition: and
+          conditions:
+          - condition: trigger
+            id:
+            - ha_herstart
+            - sensor_herstel
+          - condition: or
+            conditions:
+            - condition: numeric_state
+              entity_id: sensor.marstek_venus_1_internal_temperature
+              above: 15
+            - condition: state
+              entity_id: binary_sensor.marstek_laad_of_voorverwarmvenster
+              state: 'off'
+            - condition: numeric_state
+              entity_id: sensor.marstek_venus_1_battery_soc
+              below: 14
+            - condition: numeric_state
+              entity_id: sensor.marstek_venus_1_battery_power
+              below: -50
+      sequence:
+      - action: switch.turn_off
+        target:
+          entity_id: switch.marstek_venus_1_backup_function
+      - wait_template: '{{ is_state(''switch.marstek_venus_1_backup_function'', ''off'')
+          }}'
+        timeout:
+          seconds: 10
+        continue_on_timeout: true
+      - action: input_boolean.turn_off
+        target:
+          entity_id: input_boolean.marstek_vorstbeveiliging_actief
+  mode: queued
+  max: 5
+- id: '1796134189823'
+  alias: Water sensor allarm
+  description: ''
+  triggers:
+  - trigger: moisture.detected
+    target:
+      entity_id: binary_sensor.water_sensor_water_leak_detected
+    options:
+      behavior: each
+      for: 00:00:00
+  conditions: []
+  actions:
+  - action: notify.mobile_app_gsm_martin
+    metadata: {}
+    data:
+      message: Watersensor zolder voelt water!
+      title: Alarm!
+  - action: notify.mobile_app_gsm_marjan
+    metadata: {}
+    data:
+      message: Watersensor zolder voelt water!
+      title: Alarm!
+  mode: single
+- id: '1796485104427'
+  alias: Marstek Venus 1 - Slimme Winter SoC-buffer (Geoptimaliseerd)
+  description: Houdt een 20% SoC-buffer aan bij verwachte kou zodra er netlading gepland
+    staat, of altijd bij strenge vorst onder 0 graden.
+  triggers:
+  - trigger: numeric_state
+    entity_id:
+    - sensor.thuis_min_temperatuur_vandaag
+    - sensor.thuis_min_temperatuur_morgen
+    - sensor.buienradar_minimum_temperature_1d
+    below: 3
+  - trigger: numeric_state
+    entity_id: sensor.buitentemperatuur_gemiddeld
+    below: 5
+    for:
+      minutes: 15
+  - trigger: numeric_state
+    entity_id: sensor.buitentemperatuur_gemiddeld
+    above: 6
+    for:
+      minutes: 30
+  - trigger: state
+    entity_id: binary_sensor.omnibattery_predictive_charging_active
+    attribute: planned_grid_charge_kwh
+  - trigger: homeassistant
+    event: start
+    id: ha_herstart
+  actions:
+  - if:
+    - condition: trigger
+      id: ha_herstart
+    then:
+    - delay:
+        minutes: 1
+  - variables:
+      buiten_nu: '{{ states(''sensor.buitentemperatuur_gemiddeld'') | float(10) }}'
+      knmi_vandaag: '{{ states(''sensor.thuis_min_temperatuur_vandaag'') | float(10)
+        }}'
+      knmi_morgen: '{{ states(''sensor.thuis_min_temperatuur_morgen'') | float(10)
+        }}'
+      br_morgen: '{{ states(''sensor.buienradar_minimum_temperature_1d'') | float(10)
+        }}'
+      geplande_lading: '{{ state_attr(''binary_sensor.omnibattery_predictive_charging_active'',
+        ''planned_grid_charge_kwh'') | float(0) > 0 }}'
+      kou_voorspeld: '{{ buiten_nu < 5 or knmi_vandaag < 3 or knmi_morgen < 3 or br_morgen
+        < 3 }}'
+      strenge_vorst: '{{ buiten_nu < 0 or knmi_vandaag < -1 or knmi_morgen < -1 }}'
+      buffer_nodig: '{{ strenge_vorst or (kou_voorspeld and geplande_lading) }}'
+  - choose:
+    - conditions:
+      - condition: template
+        value_template: '{{ buffer_nodig }}'
+      - condition: state
+        entity_id: switch.omnibattery_min_soc_floor_enabled
+        state: 'off'
+      sequence:
+      - action: number.set_value
+        target:
+          entity_id: number.omnibattery_predictive_min_soc_floor
+        data:
+          value: 20
+      - action: switch.turn_on
+        target:
+          entity_id: switch.omnibattery_min_soc_floor_enabled
+    - conditions:
+      - condition: template
+        value_template: '{{ not buffer_nodig }}'
+      - condition: state
+        entity_id: switch.omnibattery_min_soc_floor_enabled
+        state: 'on'
+      - condition: state
+        entity_id: input_boolean.marstek_vorstbeveiliging_actief
+        state: 'off'
+      sequence:
+      - action: switch.turn_off
+        target:
+          entity_id: switch.omnibattery_min_soc_floor_enabled
+  mode: single
+- id: '1797083677501'
+  alias: Test Signal
+  description: ''
+  triggers:
+  - trigger: time
+    at: '15:00:00'
+  conditions: []
+  actions:
+  - action: signal_messenger_rest.send_message
+    metadata: {}
+    data:
+      text_mode: normal
+      config_entry_id: 01M9N8BZMZPD86TGDPA7C08TJ8
+      message: Hallo, dit is een test
+      title: Title van de test
+  mode: single
+- id: '1797518605542'
+  alias: Smart Meter Switch (IR paneel) schakelen bij ASUS status
+  description: Schakelt de Z-Wave schakelaar op basis van scherm-, notebookstatus
+    en verbruik
+  triggers:
+  - trigger: state
+    entity_id: binary_sensor.asus_scherm
+    from: 'on'
+    to: 'off'
+    for:
+      minutes: 1
+    id: scherm_uitzetten
+  - trigger: state
+    entity_id: binary_sensor.asus_notebook
+    from: 'on'
+    to: 'off'
+    for:
+      minutes: 1
+    id: notebook_uitzetten
+  - trigger: state
+    entity_id: binary_sensor.asus_notebook
+    from: 'off'
+    to: 'on'
+    for:
+      minutes: 2
+    id: notebook_uitzetten_na_2_min
+  - trigger: state
+    entity_id: binary_sensor.asus_scherm
+    from: 'off'
+    to: 'on'
+    for:
+      minutes: 2
+    id: scherm_uitzetten_na_2_min
+  - trigger: state
+    entity_id:
+    - binary_sensor.asus_notebook
+    from:
+    - 'off'
+    to:
+    - 'on'
+    for:
+      hours: 0
+      minutes: 0
+      seconds: 2
+    id: notebook_aanzetten
+  - trigger: state
+    entity_id:
+    - binary_sensor.asus_scherm
+    from:
+    - 'off'
+    to:
+    - 'on'
+    for:
+      hours: 0
+      minutes: 0
+      seconds: 2
+    id: scherm_aanzetten
+  - trigger: time_pattern
+    minutes: /1
+    id: generated-8HvV
+  conditions: []
+  actions:
+  - choose:
+    - conditions:
+      - condition: trigger
+        id:
+        - notebook_aanzetten
+        - scherm_aanzetten
+      sequence:
+      - action: switch.turn_on
+        target:
+          entity_id: switch.smart_meter_switch
+    - conditions:
+      - condition: trigger
+        id:
+        - notebook_uitzetten
+        - scherm_uitzetten
+      sequence:
+      - action: switch.turn_off
+        target:
+          entity_id: switch.smart_meter_switch
+    - conditions:
+      - condition: trigger
+        id:
+        - notebook_uitzetten_na_2_min
+        - scherm_uitzetten_na_2_min
+      sequence:
+      - action: zwave_js.refresh_value
+        data:
+          entity_id:
+          - sensor.smart_meter_switch_electric_consumption_w
+      - delay:
+          seconds: 2
+      - if:
+        - condition: numeric_state
+          entity_id: sensor.smart_meter_switch_electric_consumption_w
+          below: 50
+        then:
+        - action: switch.turn_off
+          target:
+            entity_id: switch.smart_meter_switch
+    - conditions:
+      - condition: trigger
+        id:
+        - generated-8HvV
+      sequence:
+      - action: zwave_js.refresh_value
+        data:
+          entity_id:
+          - sensor.smart_meter_switch_electric_consumption_w
+          - switch.smart_meter_switch
+  mode: parallel
+- id: '1797761169685'
+  alias: Marstek Celspanningen in- en uitschakelen
+  description: Schakelt alle 15 celspanning-sensoren aan of uit via Spook
+  triggers:
+  - trigger: state
+    entity_id: input_boolean.marstek_celspanningen
+  actions:
+  - if:
+    - condition: state
+      entity_id: input_boolean.marstek_celspanningen
+      state: 'on'
+    then:
+    - action: homeassistant.enable_entity
+      data:
+        entity_id:
+        - sensor.marstek_venus_1_cell_1_voltage
+        - sensor.marstek_venus_1_cell_2_voltage
+        - sensor.marstek_venus_1_cell_3_voltage
+        - sensor.marstek_venus_1_cell_4_voltage
+        - sensor.marstek_venus_1_cell_5_voltage
+        - sensor.marstek_venus_1_cell_6_voltage
+        - sensor.marstek_venus_1_cell_7_voltage
+        - sensor.marstek_venus_1_cell_8_voltage
+        - sensor.marstek_venus_1_cell_9_voltage
+        - sensor.marstek_venus_1_cell_10_voltage
+        - sensor.marstek_venus_1_cell_11_voltage
+        - sensor.marstek_venus_1_cell_12_voltage
+        - sensor.marstek_venus_1_cell_13_voltage
+        - sensor.marstek_venus_1_cell_14_voltage
+        - sensor.marstek_venus_1_cell_15_voltage
+        - sensor.marstek_venus_1_cell_16_voltage
+    else:
+    - action: homeassistant.disable_entity
+      data:
+        entity_id:
+        - sensor.marstek_venus_1_cell_1_voltage
+        - sensor.marstek_venus_1_cell_2_voltage
+        - sensor.marstek_venus_1_cell_3_voltage
+        - sensor.marstek_venus_1_cell_4_voltage
+        - sensor.marstek_venus_1_cell_5_voltage
+        - sensor.marstek_venus_1_cell_6_voltage
+        - sensor.marstek_venus_1_cell_7_voltage
+        - sensor.marstek_venus_1_cell_8_voltage
+        - sensor.marstek_venus_1_cell_9_voltage
+        - sensor.marstek_venus_1_cell_10_voltage
+        - sensor.marstek_venus_1_cell_11_voltage
+        - sensor.marstek_venus_1_cell_12_voltage
+        - sensor.marstek_venus_1_cell_13_voltage
+        - sensor.marstek_venus_1_cell_14_voltage
+        - sensor.marstek_venus_1_cell_15_voltage
+        - sensor.marstek_venus_1_cell_16_voltage
+  mode: single
+- id: '1798057716782'
+  alias: Warmtepomp - binnentemperatuur doorgeven
+  description: Stuurt de gemiddelde kamertemperatuur naar de Adlar warmtepomp
+  triggers:
+  - trigger: state
+    entity_id: sensor.kamertemperatuur_gemiddeld
+  - trigger: homeassistant
+    event: start
+  conditions:
+  - condition: template
+    value_template: '{{ states(''sensor.kamertemperatuur_gemiddeld'') | is_number
+      }}'
+  actions:
+  - action: adlar_heatpump.receive_external_indoor_temperature
+    data:
+      temperature_value: '{{ states(''sensor.kamertemperatuur_gemiddeld'') | float
+        }}'
+  mode: queued
+  max: 10
+- id: '1798117795829'
+  alias: 'ACW manual: temp set door woonkamer temperatuur'
+  description: ''
+  triggers:
+  - trigger: state
+    entity_id:
+    - binary_sensor.adlar_heatpump_modbus_adlar_connection_active
+    to:
+    - 'on'
+    for:
+      hours: 0
+      minutes: 0
+      seconds: 10
+    enabled: true
+  - trigger: state
+    entity_id:
+    - timer.wachttijd_temp_set_veranderen
+    to:
+    - idle
+    for:
+      hours: 0
+      minutes: 0
+      seconds: 1
+  - trigger: state
+    entity_id:
+    - sensor.smart_thermostat_x_temperatuur
+    from:
+    to:
+    for:
+      hours: 0
+      minutes: 0
+      seconds: 1
+    enabled: true
+  - trigger: time_pattern
+    minutes: '*'
+    enabled: false
+  conditions:
+  - condition: state
+    entity_id: binary_sensor.adlar_heatpump_modbus_adlar_running
+    state:
+    - 'on'
+  - condition: state
+    entity_id: input_select.wp_selecteer_bedrijfsmodus
+    state: Auto verwarmen
+    enabled: true
+  - condition: state
+    entity_id: select.adlar_heatpump_modbus_adlar_mode
+    state:
+    - '1'
+  - condition: state
+    entity_id: binary_sensor.adlar_heatpump_modbus_adlar_antifreeze
+    state:
+    - 'off'
+    for:
+      hours: 0
+      minutes: 10
+      seconds: 0
+  - condition: state
+    entity_id: binary_sensor.adlar_heatpump_modbus_adlar_state_defrost_state
+    state:
+    - 'off'
+    for:
+      hours: 0
+      minutes: 10
+      seconds: 0
+  - condition: state
+    entity_id: binary_sensor.adlar_heatpump_modbus_adlar_sterilization
+    state:
+    - 'off'
+    for:
+      hours: 0
+      minutes: 5
+      seconds: 0
+  actions:
+  - choose:
+    - conditions:
+      - condition: state
+        entity_id: timer.wachttijd_temp_set_veranderen
+        state: idle
+      - condition: state
+        entity_id: sensor.kamertemperatuur_waardering
+        state:
+        - Te koud
+        for:
+          hours: 0
+          minutes: 2
+          seconds: 0
+      - condition: or
+        conditions:
+        - condition: state
+          entity_id: sensor.kamertemperatuur_verandering
+          state:
+          - Daalt
+          for:
+            hours: 0
+            minutes: 2
+            seconds: 0
+          enabled: true
+        - condition: state
+          entity_id: sensor.kamertemperatuur_verandering
+          state:
+          - Stabiel
+          for:
+            hours: 0
+            minutes: 15
+            seconds: 0
+          enabled: true
+      sequence:
+      - action: number.set_value
+        metadata: {}
+        data:
+          value: "{% set max_set_temp = 60 %}\n{% set opt = states('input_number.wp_berekende_optimale_temp_set')
+            | int %}\n{% set temp_set = states('number.adlar_heatpump_modbus_target_temperature')
+            | int %}\n{% set delta_t = states('sensor.smart_thermostat_x_delta_t')
+            | float %}\n{% set gradient = states('sensor.kamertemperatuur_gradient')
+            | float %}\n{% if delta_t < -0.5 and gradient < 0.5 %}\n{#  {{ [temp_set
+            + 2, max_set_temp] | min }} #}\n  {{ [[temp_set + 2, opt] | max , max_set_temp]
+            | min }}\n{% else %}\n{#  {{ [temp_set + 1, max_set_temp] | min }} #}\n
+            \ {{ [[temp_set + 1, opt] | max , max_set_temp] | min }}\n{% endif %}\n"
+        enabled: true
+        target:
+          entity_id: number.adlar_heatpump_modbus_target_temperature
+      - action: timer.start
+        metadata: {}
+        data:
+          duration: 00:{{ states('input_number.temperatuurvertraging') | int }}
+        target:
+          entity_id: timer.wachttijd_temp_set_veranderen
+      - action: logbook.log
+        metadata: {}
+        data:
+          entity_id: number.adlar_heatpump_modbus_target_temperature
+          name: Adlar automation
+          message: 'Adlar Verwarmen: optie 1'
+      alias: Temp set verhogen bij te koud en niet stijgende kamertemperatuur
+    - conditions:
+      - condition: state
+        entity_id: timer.wachttijd_temp_set_veranderen
+        state: idle
+      - condition: state
+        entity_id: binary_sensor.adlar_heatpump_modbus_adlar_state_compressor_state
+        state:
+        - 'on'
+      - condition: or
+        conditions:
+        - condition: state
+          entity_id: sensor.kamertemperatuur_waardering
+          state:
+          - Te warm
+          enabled: true
+          for:
+            hours: 0
+            minutes: 2
+            seconds: 0
+        - condition: and
+          conditions:
+          - condition: state
+            entity_id: sensor.kamertemperatuur_waardering
+            state:
+            - Ok
+            enabled: true
+            for:
+              hours: 0
+              minutes: 10
+              seconds: 0
+          - condition: state
+            entity_id: binary_sensor.inlettemperatuur_daalt
+            state:
+            - 'off'
+            for:
+              hours: 0
+              minutes: 1
+              seconds: 0
+          - condition: not
+            conditions:
+            - condition: numeric_state
+              entity_id: number.adlar_temp_set_heating
+              below: sensor.water_temperature_controlled
+              enabled: false
+            - condition: numeric_state
+              entity_id: number.adlar_heatpump_modbus_target_temperature
+              below: sensor.water_temperature_controlled
+        - condition: and
+          conditions:
+          - condition: numeric_state
+            entity_id: sensor.smart_thermostat_x_delta_t
+            below: 0
+            above: -0.1
+            enabled: true
+          - condition: numeric_state
+            entity_id: sensor.kamertemperatuur_gradient
+            above: 0.8
+          enabled: true
+      sequence:
+      - action: number.set_value
+        metadata: {}
+        data:
+          value: '{% set min_set_temp = 18 %}
+
+            {% set temp_set = states(''number.adlar_temp_set_heating'') | int %}
+
+            {{ [temp_set - 1, min_set_temp] | max }}
+
+            '
+        enabled: false
+        target:
+          entity_id: number.adlar_temp_set_heating
+      - action: number.set_value
+        metadata: {}
+        data:
+          value: '{% set min_set_temp = 18 %}
+
+            {% set temp_set = states(''number.adlar_heatpump_modbus_target_temperature'')
+            | int %}
+
+            {{ [temp_set - 1, min_set_temp] | max }}
+
+            '
+        enabled: true
+        target:
+          entity_id: number.adlar_heatpump_modbus_target_temperature
+      - action: timer.start
+        metadata: {}
+        data:
+          duration: '{# 00:{{ states(''input_number.temperatuurvertraging'') | int
+            }} #}
+
+            00:05'
+        target:
+          entity_id: timer.wachttijd_temp_set_veranderen
+        enabled: true
+      - action: logbook.log
+        metadata: {}
+        data:
+          entity_id: number.adlar_temp_set_heating
+          name: Adlar automation
+          message: 'WP Auto Verwarmen: optie 2'
+      alias: Temp set verlagen bij te warm, stijgende kamertemperatuur en compressor
+        actief
+    - conditions:
+      - condition: state
+        entity_id: timer.wachttijd_temp_set_veranderen
+        state: idle
+        enabled: true
+      - condition: state
+        entity_id: binary_sensor.adlar_compressor_active
+        state:
+        - 'off'
+        enabled: false
+      - condition: state
+        entity_id: binary_sensor.adlar_heatpump_modbus_adlar_state_compressor_state
+        state:
+        - 'off'
+      - condition: state
+        entity_id: sensor.kamertemperatuur_waardering
+        state:
+        - Te warm
+        for:
+          hours: 0
+          minutes: 0
+          seconds: 30
+      - condition: state
+        entity_id: sensor.kamertemperatuur_waardering
+        state:
+        - Ok
+        for:
+          hours: 0
+          minutes: 0
+          seconds: 30
+      - condition: not
+        conditions:
+        - condition: state
+          entity_id: sensor.kamertemperatuur_waardering
+          state:
+          - Te koud
+        enabled: false
+      - condition: numeric_state
+        entity_id: sensor.smart_thermostat_x_delta_t
+        above: 0
+        enabled: false
+      - condition: or
+        conditions:
+        - condition: numeric_state
+          entity_id: number.adlar_temp_set_heating
+          below: sensor.water_temperature_controlled
+        - condition: state
+          entity_id: sensor.kamertemperatuur_waardering
+          state:
+          - Te warm
+          enabled: true
+          for:
+            hours: 0
+            minutes: 2
+            seconds: 0
+        - condition: and
+          conditions:
+          - condition: state
+            entity_id: sensor.kamertemperatuur_waardering
+            state:
+            - Ok
+            enabled: true
+            for:
+              hours: 0
+              minutes: 10
+              seconds: 0
+          - condition: state
+            entity_id: binary_sensor.inlettemperatuur_daalt
+            state:
+            - 'off'
+            enabled: true
+        - condition: and
+          conditions:
+          - condition: numeric_state
+            entity_id: sensor.smart_thermostat_x_delta_t
+            below: 0.2
+            above: -0.4
+            enabled: true
+          - condition: numeric_state
+            entity_id: sensor.kamertemperatuur_gradient
+            above: 0.7
+        enabled: false
+      sequence:
+      - action: number.set_value
+        metadata: {}
+        data:
+          value: '{% set min_set_temp = 20 %}
+
+            {% set controlled_temp = states(''sensor.water_temperature_controlled'')
+            | int %}
+
+            {{ [controlled_temp - 1, min_set_temp] | max }}
+
+            '
+        enabled: false
+        target:
+          entity_id: number.adlar_temp_set_heating
+      - action: number.set_value
+        metadata: {}
+        data:
+          value: '{% set min_set_temp = 20 %}
+
+            {% set controlled_temp = states(''sensor.water_temperature_controlled'')
+            | int %}
+
+            {{ [controlled_temp - 1, min_set_temp] | max }}
+
+            '
+        enabled: true
+        target:
+          entity_id: number.adlar_heatpump_modbus_target_temperature
+      - action: timer.start
+        metadata: {}
+        data:
+          duration: '{# 00:{{ states(''input_number.temperatuurvertraging'') | int
+            }} #}
+
+            00:10'
+        target:
+          entity_id: timer.wachttijd_temp_set_veranderen
+        enabled: false
+      - action: logbook.log
+        metadata: {}
+        data:
+          entity_id: number.adlar_temp_set_heating
+          name: Adlar automation
+          message: 'WP Auto Verwarmen: optie 3'
+        enabled: false
+      - action: logbook.log
+        metadata: {}
+        data:
+          entity_id: number.adlar_heatpump_modbus_target_temperature
+          name: Adlar automation
+          message: 'Adlar Auto Verwarmen: optie 3'
+      alias: Temp set verlagen bij te warme kamertemperatuur en compressor inactief
+    - conditions:
+      - condition: state
+        entity_id: timer.wachttijd_temp_set_veranderen
+        state: idle
+      - condition: state
+        entity_id: binary_sensor.adlar_compressor_active
+        state:
+        - 'on'
+        enabled: false
+      - condition: state
+        entity_id: binary_sensor.adlar_heatpump_modbus_adlar_state_compressor_state
+        state:
+        - 'on'
+      - condition: state
+        entity_id: binary_sensor.adlar_compressor_active
+        state:
+        - 'off'
+        enabled: false
+      - condition: or
+        conditions:
+        - condition: state
+          entity_id: sensor.kamertemperatuur_waardering
+          state:
+          - Te warm
+          enabled: true
+          for:
+            hours: 0
+            minutes: 2
+            seconds: 0
+        - condition: and
+          conditions:
+          - condition: state
+            entity_id: sensor.kamertemperatuur_waardering
+            state:
+            - Ok
+            enabled: true
+            for:
+              hours: 0
+              minutes: 10
+              seconds: 0
+          - condition: state
+            entity_id: binary_sensor.inlettemperatuur_daalt
+            state:
+            - 'off'
+            enabled: true
+          - condition: not
+            conditions:
+            - condition: numeric_state
+              entity_id: number.adlar_temp_set_heating
+              below: sensor.water_temperature_controlled
+              enabled: false
+            - condition: numeric_state
+              entity_id: number.adlar_heatpump_modbus_target_temperature
+              below: sensor.water_temperature_controlled
+        - condition: and
+          conditions:
+          - condition: numeric_state
+            entity_id: sensor.smart_thermostat_x_delta_t
+            below: 0
+            above: -0.1
+            enabled: true
+          - condition: numeric_state
+            entity_id: sensor.kamertemperatuur_gradient
+            above: 0.8
+          enabled: true
+      sequence:
+      - action: number.set_value
+        metadata: {}
+        data:
+          value: '{% set min_set_temp = 20 %}
+
+            {% set temp_set = states(''number.adlar_temp_set_heating'') | int %}
+
+            {{ [temp_set - 1, min_set_temp] | max }}
+
+            '
+        enabled: false
+        target:
+          entity_id: number.adlar_temp_set_heating
+      - action: timer.start
+        metadata: {}
+        data:
+          duration: 00:{{ states('input_number.temperatuurvertraging') | int }}
+        target:
+          entity_id: timer.wachttijd_temp_set_veranderen
+        enabled: false
+      - action: logbook.log
+        metadata: {}
+        data:
+          entity_id: number.adlar_temp_set_heating
+          name: Adlar automation
+          message: 'WP Auto Verwarmen: optie 2'
+        enabled: false
+      alias: Temp set verlagen bij te warm, stijgende kamertemperatuur en compressor
+        actief
+  mode: single
+- id: '1798123125144'
+  alias: 'ACW manual: temp set door thermosstaat aanpassing'
+  description: ''
+  triggers:
+  - trigger: state
+    entity_id:
+    - sensor.smart_thermostat_x_set_temperatuur
+    for:
+      hours: 0
+      minutes: 0
+      seconds: 30
+    from:
+    to:
+  conditions:
+  - condition: template
+    value_template: "{# Alleen als de verandering een nummerieke verandering is #}\n{%
+      set temp_from = trigger.from_state.state | float(0)  %} \n{% set temp_to = trigger.to_state.state
+      | float(0) %} \n{% if temp_from > 0 and temp_to > 0  %}\n  {% set state = 'true'
+      %}\n{% else %}\n  {% set state = 'false' %}\n{% endif %}\n{{ state }}"
+    alias: Verandering is numeriek
+  - condition: state
+    entity_id: binary_sensor.192_168_1_130
+    state:
+    - 'on'
+  - condition: state
+    entity_id: switch.adlar_main_switch
+    state:
+    - 'on'
+    enabled: false
+  - condition: state
+    entity_id: binary_sensor.192_168_1_130
+    state:
+    - 'on'
+  - condition: state
+    entity_id: input_select.wp_selecteer_bedrijfsmodus
+    state: Auto verwarmen
+    enabled: true
+  actions:
+  - choose:
+    - conditions:
+      - condition: numeric_state
+        entity_id: sensor.smart_thermostat_x_set_temperatuur
+        below: sensor.smart_thermostat_x_temperatuur
+      - alias: ' Verlaging moet lager zijn dan 0,6 grC '
+        condition: template
+        value_template: "{# Verandering is minimaal de temp_delta waarde #}\n{% set
+          temp_from = trigger.from_state.state | float(0)  %} \n{% set temp_to = trigger.to_state.state
+          | float(0) %} \n{% set temp_delta = (temp_from - temp_to) | float  %} \n{%
+          if temp_delta > 0.6 %}\n  {% set state = 'true' %}\n{% else %}\n  {% set
+          state = 'false' %}\n{% endif %}\n{{ state }}"
+        enabled: true
+        note: De thermostaat moet minimaal 2 stappen aangepast worden.
+      sequence:
+      - action: number.set_value
+        metadata: {}
+        data:
+          value: '{% set temp_set = states(''number.adlar_temp_set_heating'') | int
+            %}
+
+            {{ [temp_set - 5, 20 ] | max }}
+
+            '
+        enabled: false
+        target:
+          entity_id: number.adlar_temp_set_heating
+      - action: number.set_value
+        metadata: {}
+        data:
+          value: '{% set temp_set = states(''number.adlar_heatpump_modbus_target_temperature'')
+            | int %}
+
+            {{ [temp_set - 5, 20 ] | max }}
+
+            '
+        enabled: true
+        target:
+          entity_id: number.adlar_heatpump_modbus_target_temperature
+      - action: timer.start
+        metadata: {}
+        target:
+          entity_id: timer.wachttijd_temp_set_veranderen
+        data: {}
+      - action: logbook.log
+        metadata: {}
+        data:
+          entity_id: number.adlar_heatpump_modbus_target_temperature
+          name: Adlar automation
+          message: 'Adlar thermostaat: optie 1'
+      alias: Temp set bij thermostaat verlaging
+    - conditions:
+      - condition: numeric_state
+        entity_id: sensor.smart_thermostat_x_set_temperatuur
+        above: sensor.smart_thermostat_x_temperatuur
+      - condition: state
+        entity_id: binary_sensor.adlar_heatpump_modbus_adlar_state_compressor_state
+        state:
+        - 'off'
+      - condition: template
+        value_template: "{# Verandering is minimaal de temp_delta waarde #}\n{% set
+          temp_from = trigger.from_state.state | float(0)  %} \n{% set temp_to = trigger.to_state.state
+          | float(0) %} \n{% set temp_delta = (temp_to - temp_from) | float  %} \n{%
+          if temp_delta > 0.4 %}\n  {% set state = 'true' %}\n{% else %}\n  {% set
+          state = 'false' %}\n{% endif %}\n{{ state }}"
+        enabled: true
+        alias: Verhoging moet hoger zijn dan 0,4 grC
+      sequence:
+      - action: number.set_value
+        metadata: {}
+        data:
+          value: '{% set temp_set = states(''number.adlar_heatpump_modbus_target_temperature'')
+            | int %}
+
+            {% set opt_set_temp = states(''input_number.wp_berekende_optimale_temp_set'')
+            | int %}
+
+            {{ [temp_set + 2 , opt_set_temp] | max }}
+
+            '
+        enabled: true
+        target:
+          entity_id: number.adlar_heatpump_modbus_target_temperature
+      - action: timer.start
+        metadata: {}
+        data:
+          duration: 00:{{ states('input_number.temperatuurvertraging') | int + 10
+            }}
+        target:
+          entity_id: timer.wachttijd_temp_set_veranderen
+      - action: logbook.log
+        metadata: {}
+        data:
+          entity_id: number.adlar_heatpump_modbus_target_temperature
+          name: Adlar automation
+          message: 'Adlar thermostaat: optie 2'
+      - wait_for_trigger:
+        - trigger: state
+          entity_id:
+          - binary_sensor.adlar_compressor_active
+          to:
+          - 'on'
+          for:
+            hours: 0
+            minutes: 0
+            seconds: 30
+        continue_on_timeout: false
+      - action: number.set_value
+        metadata: {}
+        data:
+          value: '{% set temp_set = states(''number.adlar_heatpump_modbus_target_temperature'')
+            | int %}
+
+            {% set opt_set_temp = states(''input_number.wp_berekende_optimale_temp_set'')
+            | int %}
+
+            {{ [temp_set - 1 , opt_set_temp] | max }}
+
+            '
+        enabled: true
+        target:
+          entity_id: number.adlar_heatpump_modbus_target_temperature
+      alias: Temp set bij thermostaat verhoging en compressor is niet actief
+    - conditions:
+      - condition: numeric_state
+        entity_id: sensor.smart_thermostat_x_set_temperatuur
+        above: sensor.smart_thermostat_x_temperatuur
+      - condition: state
+        entity_id: binary_sensor.adlar_heatpump_modbus_adlar_state_compressor_state
+        state:
+        - 'on'
+      - condition: template
+        value_template: "{# Verandering is minimaal de temp_delta waarde #}\n{% set
+          temp_from = trigger.from_state.state | float(0)  %} \n{% set temp_to = trigger.to_state.state
+          | float(0) %} \n{% set temp_delta = (temp_to - temp_from) | float  %} \n{%
+          if temp_delta > 0.4 %}\n  {% set state = 'true' %}\n{% else %}\n  {% set
+          state = 'false' %}\n{% endif %}\n{{ state }}"
+        enabled: true
+        alias: Verhoging moet hoger zijn dan 0,4 grC
+      sequence:
+      - action: number.set_value
+        metadata: {}
+        data:
+          value: '{% set temp_set = states(''number.adlar_heatpump_modbus_target_temperature'')
+            | int %}
+
+            {% set opt_set_temp = states(''input_number.wp_berekende_optimale_temp_set'')
+            | int %}
+
+            {{ [temp_set + 1 , opt_set_temp] | max }}
+
+            '
+        enabled: true
+        target:
+          entity_id: number.adlar_heatpump_modbus_target_temperature
+      - action: timer.start
+        metadata: {}
+        target:
+          entity_id: timer.wachttijd_temp_set_veranderen
+        data: {}
+      - action: logbook.log
+        metadata: {}
+        data:
+          entity_id: number.adlar_heatpump_modbus_target_temperature
+          name: Adlar automation
+          message: 'Adlar thermostaat: optie 3'
+      alias: Temp set bij thermostaat verhoging en compressor is actief
+    default:
+    - action: timer.start
+      metadata: {}
+      target:
+        entity_id: timer.wachttijd_temp_set_veranderen
+      data: {}
+      enabled: false
+  mode: single
+- id: '1798262556347'
+  alias: Adlar Control Modus - besturing selecteren
+  description: ''
+  triggers:
+  - trigger: select.selection_changed
+    target:
+      entity_id: input_select.adlar_control_modus
+    options: {}
+  conditions: []
+  actions:
+  - choose:
+    - conditions:
+      - condition: select.is_option_selected
+        target:
+          entity_id: input_select.adlar_control_modus
+        options:
+          behavior: any
+          for: 00:00:00
+          option:
+          - Uit
+      sequence:
+      - action: automation.turn_off
+        metadata: {}
+        target:
+          entity_id:
+          - automation.wp_av_stel_in_temp_set_na_compressor_aanpassing
+          - automation.wp_waterpomp_bou_cing
+          - automation.stel_in_de_optimale_en_temp_set_temperatuur
+          - automation.temp_set_bij_afkoelen
+          - automation.wp_defrost_wachttijd_temp_set
+          - automation.temp_set_door_thermosstaat_aanpassing
+          - automation.temp_set_door_woonkamer_temperatuur
+          - automation.warmtepomp_adaptief_advies_uitvoeren
+          - automation.warmtepomp_energieverbruik_e
+        data:
+          stop_actions: false
+      alias: Adlar Control Modus - Uit
+    - conditions:
+      - condition: select.is_option_selected
+        target:
+          entity_id: input_select.adlar_control_modus
+        options:
+          behavior: any
+          for: 00:00:00
+          option:
+          - Uit
+      sequence:
+      - action: automation.turn_on
+        metadata: {}
+        target:
+          entity_id:
+          - automation.wp_av_stel_in_temp_set_na_compressor_aanpassing
+          - automation.wp_waterpomp_bou_cing
+          - automation.stel_in_de_optimale_en_temp_set_temperatuur
+          - automation.temp_set_bij_afkoelen
+          - automation.wp_defrost_wachttijd_temp_set
+          - automation.temp_set_door_thermosstaat_aanpassing
+          - automation.temp_set_door_woonkamer_temperatuur
+          - automation.jaga_fan_verwarmen
+          - automation.warmtepomp_energieverbruik_e
+        data: {}
+        enabled: true
+      - action: automation.turn_off
+        metadata: {}
+        data:
+          stop_actions: false
+        enabled: true
+        target:
+          entity_id:
+          - automation.adlar_av_temp_set_door_thermosstaat_aanpassing
+          - automation.temp_regeling
+          - automation.warmtepomp_adaptief_advies_uitvoeren
+          - automation.acw_jaga_verwarmen_fan_sturen_op_delta_t
+          - automation.warmtepomo_energieverbruik_adlar_aurora_regeling
+      alias: Adlar Control Modus - Adlar Modbus Regeling
+    - conditions:
+      - condition: select.is_option_selected
+        target:
+          entity_id: input_select.adlar_control_modus
+        options:
+          behavior: any
+          for: 00:00:00
+          option:
+          - Adlar Castra Warmtepomp slim
+      sequence:
+      - action: automation.turn_off
+        metadata: {}
+        target:
+          entity_id:
+          - automation.wp_av_stel_in_temp_set_na_compressor_aanpassing
+          - automation.wp_waterpomp_bou_cing
+          - automation.stel_in_de_optimale_en_temp_set_temperatuur
+          - automation.temp_set_bij_afkoelen
+          - automation.wp_defrost_wachttijd_temp_set
+          - automation.temp_set_door_thermosstaat_aanpassing
+          - automation.temp_set_door_woonkamer_temperatuur
+          - automation.jaga_fan_verwarmen
+          - automation.warmtepomp_energieverbruik_e
+        data:
+          stop_actions: false
+        enabled: true
+      - action: automation.turn_off
+        metadata: {}
+        data:
+          stop_actions: false
+        enabled: true
+        target:
+          entity_id:
+          - automation.adlar_av_temp_set_door_thermosstaat_aanpassing
+          - automation.temp_regeling
+          - automation.acw_jaga_verwarmen_fan_sturen_op_delta_t
+          - automation.warmtepomo_energieverbruik_adlar_aurora_regeling
+      alias: 'Adlar Control Modus - Adlar Castra Warmtepomp slim '
+    - conditions:
+      - condition: select.is_option_selected
+        target:
+          entity_id: input_select.adlar_control_modus
+        options:
+          behavior: any
+          for: 00:00:00
+          option:
+          - Adlar Castra Warmtepomp manual
+      sequence:
+      - action: automation.turn_off
+        metadata: {}
+        target:
+          entity_id:
+          - automation.wp_av_stel_in_temp_set_na_compressor_aanpassing
+          - automation.wp_waterpomp_bou_cing
+          - automation.stel_in_de_optimale_en_temp_set_temperatuur
+          - automation.temp_set_bij_afkoelen
+          - automation.wp_defrost_wachttijd_temp_set
+          - automation.temp_set_door_thermosstaat_aanpassing
+          - automation.temp_set_door_woonkamer_temperatuur
+          - automation.jaga_fan_verwarmen
+          - automation.warmtepomp_energieverbruik_e
+        data:
+          stop_actions: false
+        enabled: true
+      - action: automation.turn_on
+        metadata: {}
+        data: {}
+        enabled: true
+        target:
+          entity_id:
+          - automation.temp_regeling
+          - automation.adlar_av_temp_set_door_thermosstaat_aanpassing
+          - automation.warmtepomp_adaptief_advies_uitvoeren
+          - automation.acw_jaga_verwarmen_fan_sturen_op_delta_t
+          - automation.warmtepomo_energieverbruik_adlar_aurora_regeling
+      alias: Adlar Control Modus - Adlar Castra Warmtepomp manual
+  mode: single
+- id: '1798279252454'
+  alias: 'ACW: Jaga verwarmen fan sturen op delta t'
+  description: Stuurt Jaga DBH aan in stappen van 5%, max 1x per minuut bijstellen.
+    Direct UIT bij defrost.
+  triggers:
+  - entity_id: sensor.smart_thermostat_x_temperatuur
+    trigger: state
+  - entity_id: sensor.smart_thermostat_x_set_temperatuur
+    trigger: state
+  - entity_id:
+    - sensor.adlar_heatpump_modbus_measure_temperature_outlet
+    trigger: state
+  - entity_id:
+    - binary_sensor.adlar_heatpump_modbus_adlar_defrosting
+    trigger: state
+    enabled: true
+  - entity_id: binary_sensor.adlar_system_oil_return
+    trigger: state
+    enabled: false
+  - entity_id: timer.tijd_eco_na_defrost
+    trigger: state
+    enabled: false
+  - entity_id:
+    - sensor.adlar_compressor_running_frequency
+    trigger: state
+    enabled: false
+  - entity_id: select.adlar_running_mode
+    trigger: state
+    enabled: false
+  - entity_id: select.adlar_mode
+    trigger: state
+    enabled: false
+  - trigger: state
+    entity_id:
+    - binary_sensor.adlar_heatpump_modbus_adlar_state_compressor_state
+    from:
+    - 'on'
+    to:
+    - 'off'
+    for:
+      hours: 0
+      minutes: 10
+      seconds: 0
+  conditions:
+  - condition: switch.is_on
+    target:
+      entity_id: switch.adlar_heatpump_modbus_onoff
+    options:
+      behavior: any
+      for: 00:00:00
+  - condition: state
+    entity_id: select.adlar_heatpump_modbus_adlar_mode
+    state:
+    - '1'
+    enabled: true
+  - condition: state
+    entity_id: input_select.jaga_fan_modus
+    state:
+    - Automatisch
+  actions:
+  - if:
+    - condition: or
+      conditions:
+      - condition: state
+        entity_id: binary_sensor.adlar_heatpump_modbus_adlar_defrosting
+        state:
+        - 'on'
+      - condition: state
+        entity_id: binary_sensor.adlar_system_oil_return
+        state:
+        - 'on'
+        enabled: false
+      - condition: state
+        entity_id: binary_sensor.adlar_heatpump_modbus_adlar_state_compressor_state
+        state:
+        - 'off'
+        for:
+          hours: 0
+          minutes: 10
+          seconds: 0
+      - condition: not
+        conditions:
+        - condition: state
+          entity_id: binary_sensor.adlar_heatpump_modbus_adlar_defrosting
+          state:
+          - 'off'
+          for:
+            hours: 0
+            minutes: 10
+            seconds: 0
+      - condition: not
+        conditions:
+        - condition: state
+          entity_id: binary_sensor.adlar_system_oil_return
+          state:
+          - 'off'
+          for:
+            hours: 0
+            minutes: 10
+            seconds: 0
+        enabled: true
+    then:
+    - action: fan.turn_off
+      target:
+        entity_id: fan.jaga_alle_ventilatoren
+      data: {}
+    else:
+    - action: fan.set_percentage
+      target:
+        entity_id: fan.jaga_alle_ventilatoren
+      data:
+        percentage: '{% set kamer = states(''sensor.smart_thermostat_x_temperatuur'')
+          | float(0) %}
+
+          {% set setpoint = states(''sensor.smart_thermostat_x_set_temperatuur'')
+          | float(0) %}
+
+          {% set freq = states(''sensor.adlar_heatpump_modbus_measure_frequency_compressor_freq'')
+          | float(0) %}
+
+          {% set mode = states(''select.adlar_heatpump_modbus_adlar_enum_work_mode_modbus'')
+          %}
+
+          {% set delta_t = (setpoint - kamer) | round(2) %}
+
+          {% set delta_factor = (delta_t * 100) | round(2) if delta_t > 0 else 0 %}
+
+          {% set compressor_boost = 20 if ((freq > 5 and freq <= 32 and delta_t >
+          0.1 ) or delta_t > 1) else 0 %}
+
+          {% set totaal = delta_factor + compressor_boost %}
+
+          {% set max_snelheid = 45 if mode == ''eco'' else 100 %}
+
+          {% set boven_begrensd = totaal if totaal < max_snelheid else max_snelheid
+          %}
+
+          {% set begrensd = boven_begrensd if boven_begrensd > 20 else 20 %}
+
+          {{ ((begrensd / 5) | round(0) * 5) | int(20) }}'
+  mode: restart
+- id: '1798281531014'
+  alias: Warmtepomp - adaptief advies uitvoeren
+  description: ''
+  triggers:
+  - trigger: device
+    domain: adlar_heatpump
+    device_id: 53aa1f812aa54a719b85cc85bbeb5bfb
+    type: temperature_adjustment_recommended
+  conditions: []
+  actions:
+  - action: adlar_heatpump.set_setpoint_for_mode
+    data:
+      temperature: '{{ trigger.tokens.recommended_temperature }}'
+      target: auto
+      decimal_handling: round
+  mode: queued
+  max: 5
+- id: '1798282774169'
+  alias: Adlar test
+  description: ''
+  triggers:
+  - trigger: switch.turned_on
+    target:
+      device_id: 53aa1f812aa54a719b85cc85bbeb5bfb
+    options:
+      behavior: each
+      for: 00:00:00
+  conditions: []
+  actions: []
+  mode: single
+- id: '1798389425972'
+  alias: ACW Energieverbruik (E)
+  description: Elektrisch energieverbruik
+  triggers:
+  - trigger: state
+    entity_id:
+    - binary_sensor.adlar_heatpump_modbus_adlar_running
+  - trigger: state
+    entity_id:
+    - select.adlar_heatpump_modbus_adlar_mode
+    from:
+    to:
+  - trigger: state
+    entity_id:
+    - binary_sensor.adlar_heatpump_modbus_adlar_state_compressor_state
+    from:
+    to:
+  conditions:
+  - condition: state
+    entity_id: binary_sensor.adlar_modbus_adlar_modbus_status
+    state:
+    - 'on'
+    enabled: false
+  - condition: state
+    entity_id: switch.adlar_heatpump_modbus_onoff
+    state:
+    - 'on'
+  actions:
+  - choose:
+    - conditions:
+      - condition: state
+        entity_id: select.adlar_heatpump_modbus_adlar_mode
+        state:
+        - '0'
+      - condition: state
+        entity_id: binary_sensor.adlar_heatpump_modbus_adlar_state_compressor_state
+        state:
+        - 'on'
+      sequence:
+      - action: select.select_option
+        metadata: {}
+        data:
+          option: cooling
+        target:
+          entity_id: select.warmtepomp_energieverbruik_e
+    - conditions:
+      - condition: state
+        entity_id: select.adlar_heatpump_modbus_adlar_mode
+        state:
+        - '1'
+      - condition: state
+        entity_id: binary_sensor.adlar_heatpump_modbus_adlar_state_compressor_state
+        state:
+        - 'on'
+      sequence:
+      - action: select.select_option
+        metadata: {}
+        data:
+          option: heating
+        target:
+          entity_id: select.warmtepomp_energieverbruik_e
+    - conditions:
+      - condition: state
+        entity_id: binary_sensor.adlar_heatpump_modbus_adlar_state_compressor_state
+        state:
+        - 'off'
+      sequence:
+      - action: select.select_option
+        metadata: {}
+        data:
+          option: standby
+        target:
+          entity_id: select.warmtepomp_energieverbruik_e
   mode: single

@@ -1,0 +1,195 @@
+#
+# Berekening kosten en baten van accu ladingen en ontladingen
+#
+
+# ---  Customize marstek sensors ----
+# homeassistant:
+#   customize:
+#     sensor.marstek_accu_totale_laadkosten:
+#       device_class: monetary
+#       unit_of_measurement: "EUR"
+#     sensor.marstek_accu_totale_baten:
+#       device_class: monetary
+#       unit_of_measurement: "EUR"
+
+# # 1. De periodieke tellers voor Baten en Laadkosten
+# utility_meter:
+#   # Dag
+#   marstek_baten_dag:
+#     source: sensor.marstek_accu_totale_baten
+#     cycle: daily
+#   marstek_laadkosten_dag:
+#     source: sensor.marstek_accu_totale_laadkosten
+#     cycle: daily
+#   # Week
+#   marstek_baten_week:
+#     source: sensor.marstek_accu_totale_baten
+#     cycle: weekly
+#   marstek_laadkosten_week:
+#     source: sensor.marstek_accu_totale_laadkosten
+#     cycle: weekly
+#   # Maand
+#   marstek_baten_maand:
+#     source: sensor.marstek_accu_totale_baten
+#     cycle: monthly
+#   marstek_laadkosten_maand:
+#     source: sensor.marstek_accu_totale_laadkosten
+#     cycle: monthly
+#   # Jaar
+#   marstek_baten_jaar:
+#     source: sensor.marstek_accu_totale_baten
+#     cycle: yearly
+#   marstek_laadkosten_jaar:
+#     source: sensor.marstek_accu_totale_laadkosten
+#     cycle: yearly
+
+# 2. De Netto Template Sensoren per periode
+template:
+  - sensor:
+      - name: "Omnibattery Arbitrage Spread"
+        unique_id: omnibattery_arbitrage_spread
+        unit_of_measurement: "EUR/kWh"
+        device_class: monetary
+        state: >
+          {% set slots = state_attr('binary_sensor.omnibattery_discharge_reserve_status', 'upcoming_holds') or [] %}
+          {% set prices = slots | selectattr('price', 'defined') | map(attribute='price') | list %}
+          {% set piek = (prices | average) if prices | count > 0 else (state_attr('sensor.nordpool_kwh_nl_eur_4_095_021', 'max') | float(0)) %}
+          {% set nu = states('sensor.nordpool_kwh_nl_eur_4_095_021') | float(0) %}
+          {{ (piek - nu) | round(4) }}
+        attributes:
+          huidige_prijs: >
+            {{ states('sensor.nordpool_kwh_nl_eur_4_095_021') | float(0) | round(4) }}
+          piek_prijs: >
+            {% set slots = state_attr('binary_sensor.omnibattery_discharge_reserve_status', 'upcoming_holds') or [] %}
+            {% set prices = slots | selectattr('price', 'defined') | map(attribute='price') | list %}
+            {% if prices | count > 0 %}
+              {{ (prices | average) | round(4) }}
+            {% else %}
+              {{ state_attr('sensor.nordpool_kwh_nl_eur_4_095_021', 'max') | float(0) | round(4) }}
+            {% endif %}
+          max_laadprijs_drempel: >
+            {% set slots = state_attr('binary_sensor.omnibattery_discharge_reserve_status', 'upcoming_holds') or [] %}
+            {% set prices = slots | selectattr('price', 'defined') | map(attribute='price') | list %}
+            {% set piek = (prices | average) if prices | count > 0 else (state_attr('sensor.nordpool_kwh_nl_eur_4_095_021', 'max') | float(0)) %}
+            {% set rte = state_attr('binary_sensor.omnibattery_predictive_charging_active', 'round_trip_efficiency_used') | float(0.85) %}
+            {% set marge = states('number.omnibattery_min_arbitrage_margin') | float(0.04) %}
+            {{ ((piek * rte) - marge) | round(4) }}
+          benodigde_spread: >
+            {% set slots = state_attr('binary_sensor.omnibattery_discharge_reserve_status', 'upcoming_holds') or [] %}
+            {% set prices = slots | selectattr('price', 'defined') | map(attribute='price') | list %}
+            {% set piek = (prices | average) if prices | count > 0 else (state_attr('sensor.nordpool_kwh_nl_eur_4_095_021', 'max') | float(0)) %}
+            {% set rte = state_attr('binary_sensor.omnibattery_predictive_charging_active', 'round_trip_efficiency_used') | float(0.85) %}
+            {% set marge = states('number.omnibattery_min_arbitrage_margin') | float(0.04) %}
+            {{ (piek - ((piek * rte) - marge)) | round(4) }}
+
+
+#   - sensor:
+#       - name: "Marstek Accu Netto Resultaat Dag"
+#         unique_id: marstek_accu_netto_resultaat_dag
+#         unit_of_measurement: "EUR"
+#         device_class: monetary
+#         state: >
+#           {{ (states('sensor.marstek_baten_dag') | float(0) - states('sensor.marstek_laadkosten_dag') | float(0)) | round(2) }}
+
+#       - name: "Marstek Accu Netto Resultaat Week"
+#         unique_id: marstek_accu_netto_resultaat_week
+#         unit_of_measurement: "EUR"
+#         device_class: monetary
+#         state: >
+#           {{ (states('sensor.marstek_baten_week') | float(0) - states('sensor.marstek_laadkosten_week') | float(0)) | round(2) }}
+
+#       - name: "Marstek Accu Netto Resultaat Maand"
+#         unique_id: marstek_accu_netto_resultaat_maand
+#         unit_of_measurement: "EUR"
+#         device_class: monetary
+#         state: >
+#           {{ (states('sensor.marstek_baten_maand') | float(0) - states('sensor.marstek_laadkosten_maand') | float(0)) | round(2) }}
+
+#       - name: "Marstek Accu Netto Resultaat Jaar"
+#         unique_id: marstek_accu_netto_resultaat_jaar
+#         unit_of_measurement: "EUR"
+#         device_class: monetary
+#         state: >
+#           {{ (states('sensor.marstek_baten_jaar') | float(0) - states('sensor.marstek_laadkosten_jaar') | float(0)) | round(2) }}
+
+# # ------------------------------------------------------------------
+# # STAP 1: De Live Financiële Tarieven (Template)
+# # ------------------------------------------------------------------
+
+#   - sensor:
+#       - name: "Marstek Accu Live Laadtarief"
+#         unique_id: marstek_accu_live_laadtarief
+#         unit_of_measurement: "EUR/h"
+#         device_class: monetary
+#         state_class: measurement # Toegevoegd voor stabiele Riemann integratie
+#         state: >
+#           {# 1. Haal de actuele kwartierprijs op #}
+#           {% set prijs = states('sensor.huidige_elektriciteitsprijs_all_in') | float(0) %}
+
+#           {# 2. Haal het actuele laadvermogen op in kW (Zorg dat deze sensor ALTIJD positief is) #}
+#           {% set laad_vermogen_kw = (states('sensor.omnibattery_system_charge_power') | float(0)) / 1000 %}
+
+#           {# 3. Haal de netto netstroom op van de Enphase Envoy in kW #}
+#           {# % set net_stroom_kw = (states('sensor.envoy_122025007960_net_power_consumption') | float(0)) / 1000 % #}
+#           {% set net_stroom_kw = (states('sensor.envoy_vermogen_rest_p1') | float(0)) / 1000 %}
+
+#           {# 4. Filter teruglevering (negatief) eruit zodat we alleen echte import overhouden #}
+#           {% set import_veilig = [net_stroom_kw, 0] | max %}
+
+#           {# 5. Bepaal hoeveel kW er écht uit het net naar de accu gaat #}
+#           {% set echt_uit_net_kw = [laad_vermogen_kw, import_veilig] | min %}
+
+#           {# 6. Bereken het live tarief #}
+#           {{ (echt_uit_net_kw * prijs) | round(4) }}
+
+#       - name: "Marstek Accu Live Batentarief"
+#         unique_id: marstek_accu_live_batentarief
+#         unit_of_measurement: "EUR/h"
+#         device_class: monetary
+#         state_class: measurement # Toegevoegd voor stabiele Riemann integratie
+#         state: >
+#           {% set prijs = states('sensor.huidige_elektriciteitsprijs_all_in') | float(0) %}
+#           {# Haalt het actuele ontlaadvermogen op in kW (Zorg dat deze sensor ALTIJD positief is) #}
+#           {% set ontlaad_vermogen_kw = (states('sensor.omnibattery_system_discharge_power') | float(0)) / 1000 %}
+#           {{ (ontlaad_vermogen_kw * prijs) | round(4) }}
+
+#       # SENSOR 3: Het Netto Resultaat (Baten minus Kosten)
+#       - name: "Marstek Accu Netto Resultaat"
+#         unique_id: marstek_accu_netto_resultaat
+#         unit_of_measurement: "EUR"
+#         device_class: monetary
+#         state_class: total
+#         state: >
+#           {% set baten = states('sensor.marstek_accu_totale_baten') | float(0) %}
+#           {% set kosten = states('sensor.marstek_accu_totale_laadkosten') | float(0) %}
+#           {{ (baten - kosten) | round(2) }}
+
+# # ------------------------------------------------------------------
+# # STAP 2: De Totaaltellers in Euro's (Integration / Riemann)
+# # ------------------------------------------------------------------
+# sensor:
+#   # TOTAALTELLER 1: De Totale Oplopende Laadkosten (Riemann)
+#   - platform: integration
+#     source: sensor.marstek_accu_live_laadtarief
+#     name: "Marstek Accu Totale Laadkosten"
+#     unique_id: marstek_accu_totale_laadkosten
+#     method: left # Gewijzigd van trapezoidal naar left om pieken/dalen correct te berekenen
+#     unit_time: h
+#     round: 2
+
+#   # TOTAALTELLER 2: De Totale Oplopende Baten (Riemann)
+#   - platform: integration
+#     source: sensor.marstek_accu_live_batentarief
+#     name: "Marstek Accu Totale Baten"
+#     unique_id: marstek_accu_totale_baten
+#     method: left # Gewijzigd van trapezoidal naar left om pieken/dalen correct te berekenen
+#     unit_time: h
+#     round: 2
+
+# tbv automatisering LPF balancering
+input_datetime:
+  laatste_echte_lfp_balancering:
+    name: Laatste echte LFP balancering
+    has_date: true
+    has_time: true
+    icon: mdi:battery-sync
