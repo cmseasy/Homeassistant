@@ -21,6 +21,7 @@ input_select:
 #      - "Adlar warmtecurves"
       - "Auto verwarmen"
       - "Auto koelen"
+      - "Auto verwarmen adaptive"
 #      - "Auto Homey PID"
   wp_selecteer_nacht_eco:
     name: Energiemodus 's nacht op Eco

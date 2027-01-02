@@ -28,34 +28,36 @@ automation:
         data:
           temperature: "{{ setpoint | float }}"
 
-  # 2. Binnentemperatuur (°C)
   - alias: "Warmtepomp - binnentemperatuur doorgeven"
     id: warmtepomp_binnentemperatuur_doorgeven
     mode: restart
     triggers:
       - trigger: state
         entity_id: sensor.smart_thermostat_x_temperatuur
+      - trigger: time_pattern
+        minutes: "/5"
       - trigger: homeassistant
         event: start
     variables:
       huidige_temp: "{{ states('sensor.smart_thermostat_x_temperatuur') }}"
-      vorige_temp: "{{ trigger.from_state.state if trigger.platform == 'state' and trigger.from_state is not none else 'unknown' }}"
       veilige_temp: >
-        {% if huidige_temp | is_number %}
+        {% if huidige_temp | is_number and (huidige_temp | float > 5.0) %}
           {{ huidige_temp | float }}
-        {% elif vorige_temp | is_number %}
-          {{ vorige_temp | float }}
         {% else %}
           20.0
         {% endif %}
-    conditions:
-      - condition: template
-        value_template: >
-          {{ not (vorige_temp | is_number) or (veilige_temp | float != vorige_temp | float) }}
     actions:
+      - if:
+          - condition: template
+            value_template: "{{ trigger.platform == 'homeassistant' }}"
+        then:
+          - delay: "00:00:15"
       - action: adlar_heatpump.receive_external_indoor_temperature
         data:
           temperature_value: "{{ veilige_temp | float }}"
+
+
+
 
 
 
@@ -205,24 +207,28 @@ automation:
           title: "Gebouwinzicht: {{ trigger.tokens.category }}"
           message: "{{ trigger.tokens.insight }} {{ trigger.tokens.recommendation }}"
 
-  - alias: "Warmtepomp - adaptief advies uitvoeren"
-    id: warmtepomp_adaptief_advies_uitvoeren
-    mode: queued
-    max: 5
-    triggers:
-      - trigger: device
-        domain: adlar_heatpump
-        device_id: 53aa1f812aa54a719b85cc85bbeb5bfb
-        type: temperature_adjustment_recommended
-    conditions:
-      # Alleen uitvoeren als het gebouwmodel genoeg geleerd heeft (bijv. >= 50%)
-      - condition: template
-        value_template: "{{ trigger.tokens.building_model_confidence | float(0) >= 50 }}"
-    actions:
-      - action: adlar_heatpump.set_setpoint_for_mode
-        data:
-          temperature: "{{ trigger.tokens.recommended_temperature }}"
-          target: auto
-          decimal_handling: round
+  # - alias: "Warmtepomp - adaptief advies uitvoeren"
+  #   id: warmtepomp_adaptief_advies_uitvoeren
+  #   mode: queued
+  #   max: 5
+  #   triggers:
+  #     - trigger: device
+  #       domain: adlar_heatpump
+  #       device_id: 53aa1f812aa54a719b85cc85bbeb5bfb
+  #       type: temperature_adjustment_recommended
+  #   conditions:
+  #     # Alleen uitvoeren als het gebouwmodel genoeg geleerd heeft (bijv. >= 50%)
+  #     - condition: template
+  #       value_template: "{{ trigger.tokens.building_model_confidence | float(0) >= 0 }}"
+  #     # Alleen uitvoeren als de geselecteerde modus overeenkomt
+  #     - condition: state
+  #       entity_id: input_select.adlar_control_modus
+  #       state: "Adlar Castra Warmtepomp manual"
+  #   actions:
+  #     - action: adlar_heatpump.set_setpoint_for_mode
+  #       data:
+  #         temperature: "{{ trigger.tokens.recommended_temperature }}"
+  #         target: auto
+  #         decimal_handling: round
 
 

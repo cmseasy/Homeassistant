@@ -649,9 +649,29 @@
       seconds: 0
     below: 5
     id: Onder 5
+    enabled: false
+  - trigger: numeric_state
+    entity_id:
+    - sensor.adlar_heatpump_modbus_measure_temperature_ambient
+    for:
+      hours: 0
+      minutes: 15
+      seconds: 0
+    below: 5
+    id: Onder 5
   - trigger: numeric_state
     entity_id:
     - sensor.adlar_ambient_temp_t1
+    for:
+      hours: 0
+      minutes: 15
+      seconds: 0
+    above: 6
+    id: Boven 6
+    enabled: false
+  - trigger: numeric_state
+    entity_id:
+    - sensor.adlar_heatpump_modbus_measure_temperature_ambient
     for:
       hours: 0
       minutes: 15
@@ -687,8 +707,14 @@
     entity_id: binary_sensor.adlar_modbus_adlar_modbus_status
     state:
     - 'on'
+    enabled: false
   - condition: state
     entity_id: switch.adlar_main_switch
+    state:
+    - 'on'
+    enabled: false
+  - condition: state
+    entity_id: switch.adlar_heatpump_modbus_onoff
     state:
     - 'on'
   actions:
@@ -1496,21 +1522,30 @@
   - trigger: state
     entity_id:
     - input_select.wp_selecteer_bedrijfsmodus
-    from:
-    to:
-    for:
-      hours: 0
-      minutes: 0
-      seconds: 0
   conditions:
-  - condition: state
-    entity_id: binary_sensor.adlar_modbus_adlar_modbus_status
-    state:
-    - 'on'
-  - condition: state
-    entity_id: switch.adlar_main_switch
-    state:
-    - 'on'
+  - condition: or
+    conditions:
+    - condition: state
+      entity_id: input_select.wp_selecteer_bedrijfsmodus
+      state:
+      - Uit
+    - condition: and
+      conditions:
+      - condition: state
+        entity_id: input_select.wp_selecteer_bedrijfsmodus
+        state:
+        - Auto verwarmen
+        - Auto koelen
+        - Auto verwarmen adaptive
+      - condition: template
+        value_template: "{{ is_state('binary_sensor.adlar_modbus_adlar_modbus_status',
+          'on') or\n   states('binary_sensor.adlar_modbus_adlar_modbus_status') in
+          ['unknown', 'unavailable', 'none'] }}"
+      - condition: state
+        entity_id: switch.adlar_main_switch
+        state:
+        - 'on'
+        enabled: false
   actions:
   - choose:
     - conditions:
@@ -1519,38 +1554,167 @@
         state: Uit
       sequence:
       - action: switch.turn_off
-        metadata: {}
         target:
           entity_id: switch.adlar_main_switch
+        continue_on_error: true
         data: {}
+        enabled: false
+      - action: automation.turn_off
+        metadata: {}
+        target:
+          entity_id:
+          - automation.wp_av_stel_in_temp_set_na_compressor_aanpassing
+          - automation.wp_waterpomp_bou_cing
+          - automation.stel_in_de_optimale_en_temp_set_temperatuur
+          - automation.temp_set_bij_afkoelen
+          - automation.wp_defrost_wachttijd_temp_set
+          - automation.temp_set_door_thermosstaat_aanpassing
+          - automation.temp_set_door_woonkamer_temperatuur
+          - automation.warmtepomp_adaptief_advies_uitvoeren
+          - automation.warmtepomp_energieverbruik_e
+          - automation.wp_modus_selecteren
+        data:
+          stop_actions: false
     - conditions:
       - condition: state
         entity_id: input_select.wp_selecteer_bedrijfsmodus
-        state: Aan (geen automatisering)
+        state: Auto verwarmen
       sequence:
       - action: switch.turn_on
-        metadata: {}
         target:
           entity_id: switch.adlar_main_switch
-        data: {}
+        continue_on_error: true
       - action: select.select_option
-        metadata: {}
+        target:
+          entity_id: select.adlar_inlet_outlet_control
+        data:
+          option: Inlet
+        continue_on_error: true
+      - action: select.select_option
         target:
           entity_id: select.adlar_mode
         data:
           option: Heating
+        continue_on_error: true
       - action: select.select_option
-        metadata: {}
-        data:
-          option: 'Off'
         target:
           entity_id: select.adlar_heating_setting_curve
-      - action: number.set_value
+        data:
+          option: 'Off'
+        continue_on_error: true
+      - action: automation.turn_on
         metadata: {}
         target:
-          entity_id: number.adlar_temp_set_heating
+          entity_id:
+          - automation.wp_av_stel_in_temp_set_na_compressor_aanpassing
+          - automation.wp_waterpomp_bou_cing
+          - automation.stel_in_de_optimale_en_temp_set_temperatuur
+          - automation.temp_set_bij_afkoelen
+          - automation.wp_defrost_wachttijd_temp_set
+          - automation.temp_set_door_thermosstaat_aanpassing
+          - automation.temp_set_door_woonkamer_temperatuur
+          - automation.jaga_fan_verwarmen
+          - automation.warmtepomp_energieverbruik_e
+      - action: automation.turn_off
+        metadata: {}
         data:
-          value: '20'
+          stop_actions: false
+        enabled: true
+        target:
+          entity_id:
+          - automation.adlar_av_temp_set_door_thermosstaat_aanpassing
+          - automation.temp_regeling
+          - automation.warmtepomp_adaptief_advies_uitvoeren
+          - automation.acw_jaga_verwarmen_fan_sturen_op_delta_t
+          - automation.warmtepomo_energieverbruik_adlar_aurora_regeling
+    - conditions:
+      - condition: state
+        entity_id: input_select.wp_selecteer_bedrijfsmodus
+        state: Auto koelen
+      sequence:
+      - action: switch.turn_on
+        target:
+          entity_id: switch.adlar_main_switch
+        continue_on_error: true
+      - action: select.select_option
+        target:
+          entity_id: select.adlar_inlet_outlet_control
+        data:
+          option: Outlet
+        continue_on_error: true
+      - action: select.select_option
+        target:
+          entity_id: select.adlar_mode
+        data:
+          option: Cooling
+        continue_on_error: true
+      - action: select.select_option
+        target:
+          entity_id: select.adlar_cooling_setting_curve
+        data:
+          option: 'Off'
+        continue_on_error: true
+      - action: automation.turn_on
+        metadata: {}
+        target:
+          entity_id:
+          - automation.wp_av_stel_in_temp_set_na_compressor_aanpassing
+          - automation.wp_waterpomp_bou_cing
+          - automation.stel_in_de_optimale_en_temp_set_temperatuur
+          - automation.temp_set_bij_afkoelen
+          - automation.wp_defrost_wachttijd_temp_set
+          - automation.temp_set_door_thermosstaat_aanpassing
+          - automation.temp_set_door_woonkamer_temperatuur
+          - automation.jaga_fan_verwarmen
+          - automation.warmtepomp_energieverbruik_e
+        data: {}
+        enabled: true
+      - action: automation.turn_off
+        metadata: {}
+        data:
+          stop_actions: false
+        enabled: true
+        target:
+          entity_id:
+          - automation.adlar_av_temp_set_door_thermosstaat_aanpassing
+          - automation.temp_regeling
+          - automation.warmtepomp_adaptief_advies_uitvoeren
+          - automation.acw_jaga_verwarmen_fan_sturen_op_delta_t
+          - automation.warmtepomo_energieverbruik_adlar_aurora_regeling
+    - conditions:
+      - condition: state
+        entity_id: input_select.wp_selecteer_bedrijfsmodus
+        state:
+        - Auto verwarmen adaptive
+      sequence:
+      - action: automation.turn_off
+        metadata: {}
+        target:
+          entity_id:
+          - automation.wp_av_stel_in_temp_set_na_compressor_aanpassing
+          - automation.wp_waterpomp_bou_cing
+          - automation.stel_in_de_optimale_en_temp_set_temperatuur
+          - automation.temp_set_bij_afkoelen
+          - automation.wp_defrost_wachttijd_temp_set
+          - automation.temp_set_door_thermosstaat_aanpassing
+          - automation.temp_set_door_woonkamer_temperatuur
+          - automation.jaga_fan_verwarmen
+          - automation.warmtepomp_energieverbruik_e
+          - automation.wp_modus_selecteren
+        data:
+          stop_actions: false
+        enabled: true
+      - action: automation.turn_on
+        metadata: {}
+        data: {}
+        enabled: true
+        target:
+          entity_id:
+          - automation.adlar_av_temp_set_door_thermosstaat_aanpassing
+          - automation.temp_regeling
+          - automation.acw_jaga_verwarmen_fan_sturen_op_delta_t
+          - automation.warmtepomo_energieverbruik_adlar_aurora_regeling
+          - automation.warmtepomp_energiemodus
     - conditions:
       - condition: state
         entity_id: input_select.wp_selecteer_bedrijfsmodus
@@ -1558,49 +1722,21 @@
         enabled: false
       sequence:
       - action: switch.turn_on
-        metadata: {}
         target:
           entity_id: switch.adlar_main_switch
-        data: {}
         enabled: false
       - action: select.select_option
-        metadata: {}
         target:
           entity_id: select.adlar_mode
         data:
           option: Heating
         enabled: false
       - action: select.select_option
-        metadata: {}
-        data:
-          option: L8
         target:
           entity_id: select.adlar_heating_setting_curve
+        data:
+          option: L8
         enabled: false
-    - conditions:
-      - condition: state
-        entity_id: input_select.wp_selecteer_bedrijfsmodus
-        state: Auto verwarmen
-      sequence:
-      - type: turn_on
-        device_id: e1dbf31cc87c6888da7cf7d05276feb9
-        entity_id: 04ec48fb07f7cd9e95add3e27999f017
-        domain: switch
-      - device_id: e1dbf31cc87c6888da7cf7d05276feb9
-        domain: select
-        entity_id: 821192c64750a10caf2cf9bdc4c8df47
-        type: select_option
-        option: Inlet
-      - device_id: e1dbf31cc87c6888da7cf7d05276feb9
-        domain: select
-        entity_id: 662c06362df643eb3d53bf7dbd5ee4a0
-        type: select_option
-        option: Heating
-      - device_id: e1dbf31cc87c6888da7cf7d05276feb9
-        domain: select
-        entity_id: f7e1ef74b1cd45837ecaa4394aa668e9
-        type: select_option
-        option: 'Off'
     - conditions:
       - condition: state
         entity_id: input_select.wp_selecteer_bedrijfsmodus
@@ -1608,68 +1744,14 @@
         enabled: false
       sequence:
       - action: switch.turn_on
-        metadata: {}
         target:
           entity_id: switch.adlar_main_switch
-        data: {}
         enabled: false
       - action: select.select_option
-        metadata: {}
         target:
           entity_id: select.adlar_mode
         data:
           option: Heating
-        enabled: false
-    - conditions:
-      - condition: state
-        entity_id: input_select.wp_selecteer_bedrijfsmodus
-        state: Auto koelen
-      sequence:
-      - type: turn_on
-        device_id: e1dbf31cc87c6888da7cf7d05276feb9
-        entity_id: 04ec48fb07f7cd9e95add3e27999f017
-        domain: switch
-      - device_id: e1dbf31cc87c6888da7cf7d05276feb9
-        domain: select
-        entity_id: 821192c64750a10caf2cf9bdc4c8df47
-        type: select_option
-        option: Outlet
-      - device_id: e1dbf31cc87c6888da7cf7d05276feb9
-        domain: select
-        entity_id: 662c06362df643eb3d53bf7dbd5ee4a0
-        type: select_option
-        option: Cooling
-      - device_id: e1dbf31cc87c6888da7cf7d05276feb9
-        domain: select
-        entity_id: 2b4a0dc66ba88bb87a395f0931a32808
-        type: select_option
-        option: 'Off'
-    - conditions:
-      - condition: state
-        entity_id: input_select.wp_selecteer_bedrijfsmodus
-        state:
-        - Auto Homey PID
-        enabled: false
-      sequence:
-      - action: switch.turn_on
-        metadata: {}
-        target:
-          entity_id: switch.adlar_main_switch
-        data: {}
-        enabled: false
-      - action: select.select_option
-        metadata: {}
-        target:
-          entity_id: select.adlar_mode
-        data:
-          option: Heating
-        enabled: false
-      - action: select.select_option
-        metadata: {}
-        data:
-          option: 'Off'
-        target:
-          entity_id: select.adlar_heating_setting_curve
         enabled: false
   mode: single
 - id: '1751898950379'
@@ -7007,15 +7089,7 @@
   conditions: []
   actions:
   - choose:
-    - conditions:
-      - condition: select.is_option_selected
-        target:
-          entity_id: input_select.adlar_control_modus
-        options:
-          behavior: any
-          for: 00:00:00
-          option:
-          - Uit
+    - conditions: []
       sequence:
       - action: automation.turn_off
         metadata: {}
@@ -7164,9 +7238,10 @@
     - binary_sensor.adlar_heatpump_modbus_adlar_defrosting
     trigger: state
     enabled: true
-  - entity_id: binary_sensor.adlar_system_oil_return
+  - entity_id:
+    - binary_sensor.adlar_heatpump_modbus_adlar_state_oil_return
     trigger: state
-    enabled: false
+    enabled: true
   - entity_id: timer.tijd_eco_na_defrost
     trigger: state
     enabled: false
@@ -7198,6 +7273,7 @@
     options:
       behavior: any
       for: 00:00:00
+    enabled: false
   - condition: state
     entity_id: select.adlar_heatpump_modbus_adlar_mode
     state:
@@ -7216,10 +7292,10 @@
         state:
         - 'on'
       - condition: state
-        entity_id: binary_sensor.adlar_system_oil_return
+        entity_id: binary_sensor.adlar_heatpump_modbus_adlar_state_oil_return
         state:
         - 'on'
-        enabled: false
+        enabled: true
       - condition: state
         entity_id: binary_sensor.adlar_heatpump_modbus_adlar_state_compressor_state
         state:
@@ -7241,7 +7317,7 @@
       - condition: not
         conditions:
         - condition: state
-          entity_id: binary_sensor.adlar_system_oil_return
+          entity_id: binary_sensor.adlar_heatpump_modbus_adlar_state_oil_return
           state:
           - 'off'
           for:
@@ -7289,23 +7365,6 @@
 
           {{ ((begrensd / 5) | round(0) * 5) | int(20) }}'
   mode: restart
-- id: '1798281531014'
-  alias: Warmtepomp - adaptief advies uitvoeren
-  description: ''
-  triggers:
-  - trigger: device
-    domain: adlar_heatpump
-    device_id: 53aa1f812aa54a719b85cc85bbeb5bfb
-    type: temperature_adjustment_recommended
-  conditions: []
-  actions:
-  - action: adlar_heatpump.set_setpoint_for_mode
-    data:
-      temperature: '{{ trigger.tokens.recommended_temperature }}'
-      target: auto
-      decimal_handling: round
-  mode: queued
-  max: 5
 - id: '1798282774169'
   alias: Adlar test
   description: ''
@@ -7392,4 +7451,296 @@
           option: standby
         target:
           entity_id: select.warmtepomp_energieverbruik_e
+  mode: single
+- id: '1798659914567'
+  alias: Warmtepomp - adaptief advies uitvoeren
+  description: ''
+  triggers:
+  - trigger: device
+    domain: adlar_heatpump
+    device_id: 53aa1f812aa54a719b85cc85bbeb5bfb
+    type: temperature_adjustment_recommended
+  conditions:
+  - condition: state
+    entity_id: input_select.wp_selecteer_bedrijfsmodus
+    state:
+    - Auto verwarmen adaptive
+  - condition: template
+    value_template: '{{ trigger.tokens.building_model_confidence | float(0) >= 50
+      }}'
+    note: Gebouw Leermodel moet enige waarde hebben voor een goed resultaat , default
+      >=50.
+  actions:
+  - action: adlar_heatpump.set_setpoint_for_mode
+    data:
+      temperature: '{{ trigger.tokens.recommended_temperature }}'
+      target: heating
+      decimal_handling: round
+  mode: queued
+  max: 5
+- id: '1798837596844'
+  alias: Enphase teruglevering blokkeren bij lage/negatieve prijs
+  description: Zet DPEL Limit op 0W onder € 0,0121 (incl. btw) en op 5300W daarboven
+    + melding
+  triggers:
+  - trigger: numeric_state
+    entity_id: sensor.nordpool_kwh_nl_eur_4_095_021
+    below: 0.0121
+    id: blokkeren
+  - trigger: numeric_state
+    entity_id: sensor.nordpool_kwh_nl_eur_4_095_021
+    above: 0.0121
+    id: vrijgeven
+  - trigger: homeassistant
+    event: start
+    id: opstarten
+  conditions: []
+  actions:
+  - choose:
+    - conditions:
+      - condition: trigger
+        id: blokkeren
+      sequence:
+      - action: number.set_value
+        target:
+          entity_id: number.zolder_envoy_dpel_limit
+        data:
+          value: 0
+      - action: persistent_notification.create
+        data:
+          title: 'Zonnepanelen: Teruglevering gestopt'
+          message: De stroomprijs is gezakt naar € {{ states('sensor.nordpool_kwh_nl_eur_4_095_021')
+            }} per kWh.  Teruglevering is geblokkeerd (0 W).
+    - conditions:
+      - condition: trigger
+        id: vrijgeven
+      sequence:
+      - action: number.set_value
+        target:
+          entity_id: number.zolder_envoy_dpel_limit
+        data:
+          value: 5300
+      - action: persistent_notification.create
+        data:
+          title: 'Zonnepanelen: Teruglevering gestart'
+          message: De stroomprijs is gestegen naar € {{ states('sensor.nordpool_kwh_nl_eur_4_095_021')
+            }} per kWh.  Teruglevering is weer vrijgegeven (5300 W).
+    - conditions:
+      - condition: trigger
+        id: opstarten
+      sequence:
+      - if:
+        - condition: numeric_state
+          entity_id: sensor.nordpool_kwh_nl_eur_4_095_021
+          below: 0.0121
+        then:
+        - action: number.set_value
+          target:
+            entity_id: number.zolder_envoy_dpel_limit
+          data:
+            value: 0
+        else:
+        - action: number.set_value
+          target:
+            entity_id: number.zolder_envoy_dpel_limit
+          data:
+            value: 5300
+  mode: single
+- id: '1798902633251'
+  alias: Warmtepomp - Energiemodus
+  description: Normaal, Silent of Boost.
+  triggers:
+  - trigger: state
+    entity_id:
+    - input_select.wp_selecteer_energiemodus
+    from:
+    to:
+    for:
+      hours: 0
+      minutes: 0
+      seconds: 10
+    id: Energiemodus verandering
+  - trigger: time_pattern
+    hours: /1
+    id: Tijdpatroon
+    enabled: false
+  - trigger: numeric_state
+    entity_id:
+    - sensor.adlar_heatpump_modbus_measure_temperature_ambient
+    for:
+      hours: 0
+      minutes: 15
+      seconds: 0
+    below: 5
+    id: Onder 5
+  - trigger: numeric_state
+    entity_id:
+    - sensor.adlar_heatpump_modbus_measure_temperature_ambient
+    for:
+      hours: 0
+      minutes: 15
+      seconds: 0
+    above: 6
+    id: Boven 6
+    enabled: true
+  - trigger: time
+    at: '23:00:00'
+    id: generated-7TrE
+    enabled: false
+  - trigger: time
+    at: 09:00:00
+    id: generated-FLeC
+    enabled: false
+  - trigger: state
+    entity_id:
+    - binary_sensor.eco_mode_in_de_nacht
+    from:
+    - 'off'
+    to:
+    - 'on'
+    id: generated-oLUa
+  - trigger: state
+    entity_id:
+    - binary_sensor.eco_mode_in_de_nacht
+    from:
+    - 'on'
+    to:
+    - 'off'
+    id: generated-0UEd
+  conditions:
+  - condition: state
+    entity_id: sensor.adlar_heatpump_modbus_adlar_connection_status
+    state:
+    - 'on'
+    enabled: false
+  - condition: state
+    entity_id: switch.adlar_heatpump_modbus_onoff
+    state:
+    - 'on'
+  actions:
+  - choose:
+    - conditions:
+      - condition: state
+        entity_id: input_select.wp_selecteer_energiemodus
+        state: Normaal
+        for:
+          hours: 0
+          minutes: 0
+          seconds: 10
+      - condition: trigger
+        id:
+        - Energiemodus verandering
+      sequence:
+      - action: select.select_option
+        metadata: {}
+        target:
+          entity_id: select.adlar_heatpump_modbus_adlar_enum_work_mode_modbus
+        data:
+          option: normal
+    - conditions:
+      - condition: state
+        entity_id: input_select.wp_selecteer_energiemodus
+        state: Eco
+        for:
+          hours: 0
+          minutes: 0
+          seconds: 10
+      - condition: trigger
+        id:
+        - Energiemodus verandering
+      sequence:
+      - action: select.select_option
+        metadata: {}
+        target:
+          entity_id: select.adlar_heatpump_modbus_adlar_enum_work_mode_modbus
+        data:
+          option: eco
+    - conditions:
+      - condition: state
+        entity_id: select.adlar_heatpump_modbus_adlar_enum_work_mode_modbus
+        state:
+        - boost
+        for:
+          hours: 0
+          minutes: 0
+          seconds: 10
+      - condition: trigger
+        id:
+        - Energiemodus verandering
+      sequence:
+      - action: select.select_option
+        metadata: {}
+        target:
+          entity_id: select.adlar_heatpump_modbus_adlar_enum_work_mode_modbus
+        data:
+          option: boost
+    - conditions:
+      - condition: state
+        entity_id: input_select.wp_selecteer_energiemodus
+        state: Auto
+        for:
+          hours: 0
+          minutes: 0
+          seconds: 10
+      sequence:
+      - choose:
+        - conditions:
+          - condition: or
+            conditions:
+            - condition: trigger
+              id:
+              - Tijdpatroon
+              enabled: false
+            - condition: trigger
+              id:
+              - Boven 6
+            - condition: trigger
+              id:
+              - generated-7TrE
+            - condition: trigger
+              id:
+              - generated-oLUa
+          sequence:
+          - action: select.select_option
+            metadata: {}
+            target:
+              entity_id: select.adlar_heatpump_modbus_adlar_enum_work_mode_modbus
+            data:
+              option: eco
+          alias: Eco energiemodus
+        - conditions:
+          - condition: or
+            conditions:
+            - condition: and
+              conditions:
+              - condition: or
+                conditions:
+                - condition: trigger
+                  id:
+                  - generated-FLeC
+                - condition: trigger
+                  id:
+                  - generated-0UEd
+                - condition: trigger
+                  id:
+                  - Energiemodus verandering
+              - condition: numeric_state
+                entity_id: sensor.adlar_heatpump_modbus_measure_temperature_ambient
+                below: 5
+            - condition: and
+              conditions:
+              - condition: trigger
+                id:
+                - Onder 5
+              - condition: time
+                after: 09:00:00
+                before: '23:00:00'
+          sequence:
+          - action: select.select_option
+            metadata: {}
+            target:
+              entity_id: select.adlar_heatpump_modbus_adlar_enum_work_mode_modbus
+            data:
+              option: normal
+          alias: Normaal energiemodus
   mode: single

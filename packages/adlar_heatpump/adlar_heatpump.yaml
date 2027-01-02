@@ -1,11 +1,11 @@
 # Selecteer de wijze van aansturen Adlar warmtepomp
-input_select:
-  adlar_control_modus:
-    name: "Adlar Control Modus"
-    options:
-      - "Adlar regeling"
-      - "Adlar Castra Warmtepomp slim"
-      - "Adlar Castra Warmtepomp manual"
-      - "Adlar Modbus regeling"
-      - "Uit"
-    icon: mdi:cog
+# input_select:
+#   adlar_control_modus:
+#     name: "Adlar Control Modus"
+#     options:
+#       - "Adlar regeling"
+#       - "Adlar Castra Warmtepomp slim"
+#       - "Adlar Castra Warmtepomp manual"
+#       - "Adlar Modbus regeling"
+#       - "Uit"
+#     icon: mdi:cog
